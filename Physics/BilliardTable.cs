@@ -1,9 +1,5 @@
 ﻿using Ball2D;
 using System.Collections.Generic;
-using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Shapes;
 
 namespace billiards_wpf_.Physics
 {
