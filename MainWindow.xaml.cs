@@ -161,6 +161,8 @@ namespace billiards_wpf_
 
         private void WorldCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            WorldCanvas.ReleaseMouseCapture();
+
             if (_isCharging)
             {
                 return;
