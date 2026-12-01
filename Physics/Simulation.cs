@@ -125,7 +125,7 @@ namespace Ball2D
 
                 foreach (var line in _lines)
                 {
-                    Physics.ResolveStickCollision(ball, line, Settings.Restitution);
+                    Physics.ResolveStickCollision(ball, line, Settings.WallRestitution);
                 }
             }
 
@@ -138,7 +138,7 @@ namespace Ball2D
             {
                 for (int j = i + 1; j < _balls.Count; j++)
                 {
-                    Physics.ResolveBallCollision(_balls[i], _balls[j], Settings.Restitution);
+                    Physics.ResolveBallCollision(_balls[i], _balls[j], Settings.BallRestitution);
                 }
             }
         }

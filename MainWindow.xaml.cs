@@ -34,7 +34,8 @@ namespace billiards_wpf_
 
         private void RestitutionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            _simulation.Settings.Restitution = (float)e.NewValue;
+            _simulation.Settings.WallRestitution = (float)e.NewValue;
+            _simulation.Settings.BallRestitution = (float)e.NewValue;
         }
         public MainWindow()
         {
@@ -42,10 +43,12 @@ namespace billiards_wpf_
             CreateVisuals();
 
             FrictionSlider.Value = _simulation.Settings.Friction;
-            RestitutionSlider.Value = _simulation.Settings.Restitution;
+            BallRestitutionSlider.Value = _simulation.Settings.BallRestitution;
+            WallRestitutionSlider.Value = _simulation.Settings.WallRestitution;
 
             FrictionSlider.ValueChanged += FrictionSlider_ValueChanged;
-            RestitutionSlider.ValueChanged += RestitutionSlider_ValueChanged;
+            BallRestitutionSlider.ValueChanged += RestitutionSlider_ValueChanged;
+            WallRestitutionSlider.ValueChanged += RestitutionSlider_ValueChanged;
 
             Loaded += MainWindow_Loaded;
             Closed += MainWindow_Closed;
@@ -208,6 +211,11 @@ namespace billiards_wpf_
             if (!_isCharging)
             {
                 return;
+            }
+
+            if (Mouse.Captured == WorldCanvas)
+            {
+                WorldCanvas.ReleaseMouseCapture();
             }
 
             _isCharging = false;

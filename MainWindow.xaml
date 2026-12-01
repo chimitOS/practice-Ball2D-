@@ -12,7 +12,7 @@
 
             <ColumnDefinition Width = "250"/>
         </Grid.ColumnDefinitions>
-        
+
         <Canvas Grid.Column = "0"
                 x:Name="WorldCanvas"
                 Width="800"
@@ -24,40 +24,64 @@
                 MouseLeftButtonUp="WorldCanvas_MouseLeftButtonUp"
         />
 
-        <StackPanel Grid.Column = "1">
+        <ScrollViewer Grid.Column="1"
+              VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="12">
+                <StackPanel Grid.Column = "1">
 
-            <Slider x:Name ="FrictionSlider"
-                    Minimum ="0"
-                    Maximum = "300"
-                    Value = "100">
-            </Slider>
+                    <TextBlock Text="Трение поверхности"
+                               FontWeight ="SemiBold"
+                               Margin="0,10,0,4"/>
 
-            <TextBlock Text="{
-                Binding ElementName=FrictionSlider,
-                Path =Value,
-                StringFormat= F0
-                }"/>
+                    <Slider x:Name ="FrictionSlider"
+                            Minimum ="0"
+                            Maximum = "300"
+                            Value = "25"
+                            ToolTip="Определяет скорость замедления шара на поверхности"/>
 
-            <Slider x:Name = "RestitutionSlider"
-                    Minimum = "0"
-                    Maximum ="1"
-                    Value = "1">
-            </Slider>
+                    <TextBlock Text="{
+                        Binding ElementName=FrictionSlider,
+                        Path =Value,
+                        StringFormat= F0}"
+                        Margin="0,2,0,8"/>
 
-            <TextBlock Text="{
-                Binding ElementName=RestitutionSlider, 
-                Path=Value,
-                StringFormat= F2
-                }"/>
+                    <TextBlock Text="Коэффициент упругости шаров"
+                               FontWeight ="SemiBold"
+                               Margin="0,10,0,4"/>
 
-            <TextBlock Text="Сила удара"/>
+                    <Slider x:Name = "BallRestitutionSlider"
+                            Minimum = "0"
+                            Maximum ="1"
+                            Value = "1">
+                    </Slider>
 
-            <ProgressBar x:Name="ShotPowerBar"
-             Minimum="0"
-             Maximum="1000"
-             Value="0"
-             Height="20"/>
+                    <TextBlock Text="Коэффициент упругости стен"
+                               FontWeight ="SemiBold"
+                               Margin="0,10,0,4"/>
 
-        </StackPanel>
+                    <Slider x:Name = "WallRestitutionSlider"
+                            Minimum = "0"
+                            Maximum = "1"
+                            Value = "1">
+                    </Slider>
+
+                    <TextBlock Text="{
+                        Binding ElementName=RestitutionSlider, 
+                        Path=Value,
+                        StringFormat= F2 }"/>
+
+                    <TextBlock Text="Сила удара"/>
+
+                    <ProgressBar x:Name="ShotPowerBar"
+                                 Minimum="0"
+                                 Maximum="1000"
+                                 Value="0"
+                                 Height="20"/>
+
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+
     </Grid>
 </Window>

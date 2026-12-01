@@ -9,6 +9,7 @@ namespace billiards_wpf_.Physics
     public class SimulationSettings
     {
         public float Friction = 25.0f;
-        public float Restitution = 1.0f;
+        public float BallRestitution = 1.0f; //упругость столкновений между шарами
+        public float WallRestitution = 1.0f; //упругость столкновений с бортами
     }
 }

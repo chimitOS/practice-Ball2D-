@@ -1,6 +1,4 @@
-﻿using System.Numerics;
-
-namespace Ball2D
+﻿namespace Ball2D
 {
     public static class Physics
     {
@@ -71,8 +69,8 @@ namespace Ball2D
 
         public static void ResolveStickCollision(Ball ball, Line line, float restitution)
         {
-            CustomVector2 ab = line.End - line.Start;       //вектор палки
-            CustomVector2 ap = ball.Position - line.Start;  //вектор от центра шара до начала палки
+            CustomVector2 ab = line.End - line.Start;       //вектор стенки
+            CustomVector2 ap = ball.Position - line.Start;  //вектор от центра шара до начала стенки
 
             float abLenSq = ab.LengthSquared(); 
             if (abLenSq == 0) return;
