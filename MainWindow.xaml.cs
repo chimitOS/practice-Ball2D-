@@ -1,8 +1,10 @@
 using Ball2D;
+using billiards_wpf_.Physics;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,7 +19,11 @@ namespace billiards_wpf_
         private readonly Dictionary<Ball, Ellipse> _ballVisuals =
                         new Dictionary<Ball, Ellipse>();
         private readonly Stopwatch _stopwatch = new Stopwatch();
+
         private System.Windows.Shapes.Line _aimLine;
+        private System.Windows.Shapes.Line _bounceLine;
+        private Ellipse _ghostBall;
+
         private double _previousFrameTime;
 
         private bool _isCharging = false; //показывает, удерживает ли игрок кнопку для накопления силы удара
@@ -25,7 +31,8 @@ namespace billiards_wpf_
         private float _shotPower; //текущая сила удара
         private const float MaxShotPower = 1000f;
         private const float ChargeDuration = 2f;
-        private CustomVector2 _shotDirection;
+        private CustomVector2 _shotDirection; //направление, зафиксированное при начале зарядки удара
+        private CustomVector2 _aimDirection;  //текущее направление прицеливания
 
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -125,9 +132,204 @@ namespace billiards_wpf_
                 IsHitTestVisible = false
             };
 
+            _bounceLine = new System.Windows.Shapes.Line
+            {
+                Stroke = Brushes.Yellow,
+                StrokeThickness = 2,
+                StrokeDashArray = new DoubleCollection { 5, 5 },
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+
+            _ghostBall = new Ellipse
+            {
+                Width = _simulation.CueBall.Radius * 2,
+                Height = _simulation.CueBall.Radius * 2,
+                Stroke = Brushes.White,
+                StrokeThickness = 1.5,
+                StrokeDashArray = new DoubleCollection { 3, 3 },
+                Fill = Brushes.Transparent,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+
             WorldCanvas.Children.Add(_aimLine);
+            WorldCanvas.Children.Add(_bounceLine);
+            WorldCanvas.Children.Add(_ghostBall);
 
             UpdateBallVisuals();
+        }
+
+        private void UpdateAimLine()
+        {
+
+            if (_aimLine == null || _bounceLine == null || _ghostBall == null)
+            {
+                return;
+            }
+
+            _ghostBall.Visibility = Visibility.Collapsed;
+            _bounceLine.Visibility = Visibility.Collapsed;
+
+            _aimLine.Stroke = Brushes.White;
+            _bounceLine.Stroke = Brushes.Yellow;
+
+            if (_isCharging || !_simulation.AreAllBallsStopped() || !_ballVisuals.ContainsKey(_simulation.CueBall) ||
+                _aimDirection.LengthSquared() < 0.00000001f)
+            {
+                _aimLine.Visibility = Visibility.Collapsed;
+                _bounceLine.Visibility = Visibility.Collapsed;
+                _ghostBall.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            _ghostBall.Visibility = Visibility.Collapsed;
+            _bounceLine.Visibility = Visibility.Collapsed;
+
+            float aimLength = 150f;
+
+            if (Trajectory.SelectedIndex == 1 || Trajectory.SelectedIndex == 2)
+            {
+                aimLength = 400f;
+            }
+
+            if (Trajectory.SelectedIndex == 2)
+            {
+                CustomVector2 origin = _simulation.CueBall.Position;
+
+                bool ballFound = TrajectoryPredictor.TryFindFirstBallCollision(
+                    origin,
+                    _aimDirection,
+                    aimLength,
+                    _simulation.Balls,
+                    _simulation.CueBall,
+                    out CustomVector2 firstBallHitPoint,
+                    out Ball firstHitBall
+                );
+
+                bool wallFound = TrajectoryPredictor.TryFindWallIntersection(
+                    origin,
+                    _aimDirection,
+                    _simulation.CueBall.Radius,
+                    _simulation.Lines,
+                    out CustomVector2 wallHitPoint,
+                    out CustomVector2 hitNormal
+                );
+
+                float distanceToBall = ballFound
+                    ? (firstBallHitPoint - origin).Length()
+                    : float.MaxValue;
+
+                float distanceToWall = wallFound
+                    ? (wallHitPoint - origin).Length()
+                    : float.MaxValue;
+
+                //ситуация 1: шар находится ближе борта
+                if (ballFound && distanceToBall <= distanceToWall)
+                {
+                    _aimLine.X1 = origin.X;
+                    _aimLine.Y1 = origin.Y;
+
+                    _aimLine.X2 = firstBallHitPoint.X;
+                    _aimLine.Y2 = firstBallHitPoint.Y;
+
+                    Canvas.SetLeft(_ghostBall, firstBallHitPoint.X - _simulation.CueBall.Radius);
+                    Canvas.SetTop(_ghostBall, firstBallHitPoint.Y - _simulation.CueBall.Radius);
+
+                    _aimLine.Visibility = Visibility.Visible;
+                    _ghostBall.Visibility = Visibility.Visible;
+                    _bounceLine.Visibility = Visibility.Collapsed;
+
+                    return;
+                }
+
+                //борт находится ближе шара
+                if (wallFound && distanceToWall < aimLength)
+                {
+                    CustomVector2 reflectedDirection =
+                        TrajectoryPredictor.Reflect(_aimDirection, hitNormal);
+
+                    float remainingLength = aimLength - distanceToWall;
+
+                    CustomVector2 bounceEndPoint =
+                        wallHitPoint + reflectedDirection * remainingLength;
+
+                    bool bounceBallFound = TrajectoryPredictor.TryFindFirstBallCollision(
+                        wallHitPoint,
+                        reflectedDirection,
+                        remainingLength,
+                        _simulation.Balls,
+                        _simulation.CueBall,
+                        out CustomVector2 bounceBallHitPoint,
+                        out Ball bounceHitBall);
+
+                    if (bounceBallFound)
+                    {
+                        bounceEndPoint = bounceBallHitPoint;
+
+                        Canvas.SetLeft(
+                            _ghostBall,
+                            bounceBallHitPoint.X - _simulation.CueBall.Radius);
+
+                        Canvas.SetTop(
+                            _ghostBall,
+                            bounceBallHitPoint.Y - _simulation.CueBall.Radius);
+
+                        _ghostBall.Visibility = Visibility.Visible;
+                    }
+
+                    //первая линия: от битка до борта
+                    _aimLine.X1 = origin.X;
+                    _aimLine.Y1 = origin.Y;
+
+                    _aimLine.X2 = wallHitPoint.X;
+                    _aimLine.Y2 = wallHitPoint.Y;
+
+                    //вторая линия: отражение от борта
+                    _bounceLine.X1 = wallHitPoint.X;
+                    _bounceLine.Y1 = wallHitPoint.Y;
+
+                    _bounceLine.X2 = bounceEndPoint.X;
+                    _bounceLine.Y2 = bounceEndPoint.Y;
+
+                    _aimLine.Visibility = Visibility.Visible;
+                    _bounceLine.Visibility = Visibility.Visible;
+
+                    return;
+                }
+            }
+
+            CustomVector2 endPoint = _simulation.CueBall.Position + _aimDirection * aimLength;
+
+            if (TrajectoryPredictor.TryFindFirstBallCollision(
+                _simulation.CueBall.Position,
+                _aimDirection,
+                aimLength,
+                _simulation.Balls,
+                _simulation.CueBall,
+                out CustomVector2 ballHitPoint,
+                out Ball hitBall))
+            {
+                endPoint = ballHitPoint;
+
+                Canvas.SetLeft(
+                    _ghostBall,
+                    ballHitPoint.X - _simulation.CueBall.Radius);
+
+                Canvas.SetTop(
+                    _ghostBall,
+                    ballHitPoint.Y - _simulation.CueBall.Radius);
+
+                _ghostBall.Visibility = Visibility.Visible;
+            }
+
+            _aimLine.X1 = _simulation.CueBall.Position.X;
+            _aimLine.Y1 = _simulation.CueBall.Position.Y;
+
+            _aimLine.X2 = endPoint.X;
+            _aimLine.Y2 = endPoint.Y;
+
+            _aimLine.Visibility = Visibility.Visible;
         }
 
         private void WorldCanvas_MouseMove(object sender, MouseEventArgs e)
@@ -151,21 +353,13 @@ namespace billiards_wpf_
 
             CustomVector2 direction = (mouseVector - _simulation.CueBall.Position).Normalized();
 
-            _aimLine.X1 = _simulation.CueBall.Position.X;
-            _aimLine.Y1 = _simulation.CueBall.Position.Y;
+            _aimDirection = direction;
 
-            CustomVector2 endPoint = _simulation.CueBall.Position + direction * 150f;
-
-            _aimLine.X2 = endPoint.X;
-            _aimLine.Y2 = endPoint.Y;
-
-            _aimLine.Visibility = Visibility.Visible;
+            UpdateAimLine();
         }
 
         private void WorldCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            WorldCanvas.ReleaseMouseCapture();
-
             if (_isCharging)
             {
                 return;
@@ -204,6 +398,8 @@ namespace billiards_wpf_
             WorldCanvas.CaptureMouse();
 
             _aimLine.Visibility = Visibility.Collapsed;
+            _bounceLine.Visibility = Visibility.Collapsed;
+            _ghostBall.Visibility = Visibility.Collapsed;
         }
 
         private void WorldCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -224,6 +420,11 @@ namespace billiards_wpf_
 
             ShotPowerBar.Value = 0;
 
+        }
+
+        private void Trajectory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+                UpdateAimLine();
         }
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -255,6 +456,8 @@ namespace billiards_wpf_
             if (!_simulation.AreAllBallsStopped())
             {
                 _aimLine.Visibility = Visibility.Collapsed;
+                _bounceLine.Visibility = Visibility.Collapsed;
+                _ghostBall.Visibility = Visibility.Collapsed;
             }
 
             UpdateBallVisuals();

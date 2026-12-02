@@ -117,7 +117,7 @@ namespace Ball2D
                 ball.Update(deltaTime, Settings.Friction);
                 Physics.ResolveScreenBounds(ball, WorldWidth, WorldHeight);
 
-                if (billiardTable.IsBallPocketed(ball))
+                if (billiardTable.IsBallPocketed(ball) && ball != CueBall)
                 {
                     ballsInPocket.Add(ball);
                     continue;
