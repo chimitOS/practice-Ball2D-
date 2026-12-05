@@ -3,13 +3,12 @@ using billiards_wpf_.Physics;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Net;
-using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Media.Imaging;
 
 namespace billiards_wpf_
 {
@@ -22,31 +21,157 @@ namespace billiards_wpf_
 
         private System.Windows.Shapes.Line _aimLine;
         private System.Windows.Shapes.Line _bounceLine;
+
         private Ellipse _ghostBall;
 
         private double _previousFrameTime;
-
         private bool _isCharging = false; //показывает, удерживает ли игрок кнопку для накопления силы удара
         private double _chargeStartTime; //момент, когда игрок начал удерживать кнопку
         private float _shotPower; //текущая сила удара
         private const float MaxShotPower = 1000f;
         private const float ChargeDuration = 2f;
+        private Rectangle _tableVisual;
+
+        private ImageBrush _feltBrush;
+        private ImageBrush _iceBrush;
+        private ImageBrush _sandBrush;
+
         private CustomVector2 _shotDirection; //направление, зафиксированное при начале зарядки удара
         private CustomVector2 _aimDirection;  //текущее направление прицеливания
+
+        private int _fpsFrameCount = 0;
+        private double _fpsLastUpdateTime = 0;
+        private int _upsUpdateCount = 0;
+
+        private const float FixedPhysicsDeltaTime = 1f / 240f;
+        private double _physicsAccumulator = 0;
 
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             _simulation.Settings.Friction = (float)e.NewValue;
         }
 
-        private void RestitutionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        private void BallRestitutionSlider_ValueChanged(
+            object sender,
+            RoutedPropertyChangedEventArgs<double> e)
         {
-            _simulation.Settings.WallRestitution = (float)e.NewValue;
             _simulation.Settings.BallRestitution = (float)e.NewValue;
         }
+
+        private void WallRestitutionSlider_ValueChanged(
+            object sender,
+            RoutedPropertyChangedEventArgs<double> e)
+        {
+            _simulation.Settings.WallRestitution = (float)e.NewValue;
+        }
+
+        private void HideAimVisuals()
+        {
+            if (_aimLine != null)
+                _aimLine.Visibility = Visibility.Collapsed;
+
+            if (_bounceLine != null)
+                _bounceLine.Visibility = Visibility.Collapsed;
+
+            if (_ghostBall != null)
+                _ghostBall.Visibility = Visibility.Collapsed;
+        }
+
+        private void DrawAimSegment(
+            System.Windows.Shapes.Line visualLine,
+            CustomVector2 start,
+            CustomVector2 end)
+        {
+            visualLine.X1 = start.X;
+            visualLine.Y1 = start.Y;
+            visualLine.X2 = end.X;
+            visualLine.Y2 = end.Y;
+
+            visualLine.Visibility = Visibility.Visible;
+        }
+
+        private void ShowGhostBall(CustomVector2 position)
+        {
+            Canvas.SetLeft(_ghostBall, position.X - _simulation.CueBall.Radius);
+            Canvas.SetTop(_ghostBall, position.Y - _simulation.CueBall.Radius);
+
+            _ghostBall.Visibility = Visibility.Visible;
+        }
+
+        private void SurfaceMaterialComboBox_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+
+            SurfaceMaterial material = SurfaceMaterial.Felt;
+
+            switch (SurfaceMaterialComboBox.SelectedIndex)
+            {
+                case 0:
+                    material = SurfaceMaterial.Felt;
+                    break;
+
+                case 1:
+                    material = SurfaceMaterial.Ice;
+                    break;
+
+                case 2:
+                    material = SurfaceMaterial.Sand;
+                    break;
+            }
+
+            _simulation.Settings.ApplyMaterial(material);
+            FrictionSlider.Value = _simulation.Settings.Friction;
+            UpdateTableAppearance();
+        }
+
+        private void UpdateTableAppearance()
+        {
+            if (_tableVisual == null)
+            {
+                return;
+            }
+
+            switch (_simulation.Settings.Material)
+            {
+                case SurfaceMaterial.Felt:
+                    _tableVisual.Fill = _feltBrush;
+                    break;
+
+                case SurfaceMaterial.Ice:
+                    _tableVisual.Fill = _iceBrush;
+                    break;
+
+                case SurfaceMaterial.Sand:
+                    _tableVisual.Fill = _sandBrush;
+                    break;
+            }
+        }
+
+        private ImageBrush CreateTextureBrush(string uri)
+        {
+            return new ImageBrush
+            {
+                ImageSource = new BitmapImage(new Uri(uri, UriKind.Absolute)),
+                TileMode = TileMode.Tile,
+                Viewport = new Rect(0, 0, 200, 200),
+                ViewportUnits = BrushMappingMode.Absolute,
+                Stretch = Stretch.Fill
+            };
+        }
+
+        private void InitializeTableBrushes()
+        {
+            _feltBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/cloth.jpg");
+            _iceBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/ice.jpg");
+            _sandBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/sand.jpg");
+        }
+
         public MainWindow()
         {
             InitializeComponent();
+            InitializeTableBrushes();
+            SurfaceMaterialComboBox.SelectionChanged += SurfaceMaterialComboBox_SelectionChanged;
             CreateVisuals();
 
             FrictionSlider.Value = _simulation.Settings.Friction;
@@ -54,8 +179,8 @@ namespace billiards_wpf_
             WallRestitutionSlider.Value = _simulation.Settings.WallRestitution;
 
             FrictionSlider.ValueChanged += FrictionSlider_ValueChanged;
-            BallRestitutionSlider.ValueChanged += RestitutionSlider_ValueChanged;
-            WallRestitutionSlider.ValueChanged += RestitutionSlider_ValueChanged;
+            BallRestitutionSlider.ValueChanged += BallRestitutionSlider_ValueChanged;
+            WallRestitutionSlider.ValueChanged += WallRestitutionSlider_ValueChanged;
 
             Loaded += MainWindow_Loaded;
             Closed += MainWindow_Closed;
@@ -63,17 +188,17 @@ namespace billiards_wpf_
 
         private void CreateVisuals()
         {
-            var tableVisual = new Rectangle
+            _tableVisual = new Rectangle
             {
                 Width = _simulation.billiardTable.Width,
                 Height = _simulation.billiardTable.Height,
                 Fill = Brushes.DarkGreen
             };
 
-            Canvas.SetLeft(tableVisual, _simulation.billiardTable.Left);
-            Canvas.SetTop(tableVisual, _simulation.billiardTable.Top);
+            Canvas.SetLeft(_tableVisual, _simulation.billiardTable.Left);
+            Canvas.SetTop(_tableVisual, _simulation.billiardTable.Top);
 
-            WorldCanvas.Children.Add(tableVisual);
+            WorldCanvas.Children.Add(_tableVisual);
 
             foreach (var pocketsPos in _simulation.billiardTable.Pockets)
             {
@@ -158,35 +283,7 @@ namespace billiards_wpf_
             WorldCanvas.Children.Add(_ghostBall);
 
             UpdateBallVisuals();
-        }
-
-        private void HideAimVisuals()
-        {
-            if (_aimLine != null)
-                _aimLine.Visibility = Visibility.Collapsed;
-
-            if (_bounceLine != null)
-                _bounceLine.Visibility = Visibility.Collapsed;
-
-            if (_ghostBall != null)
-                _ghostBall.Visibility = Visibility.Collapsed;
-        }
-
-        private void DrawAimSegment(
-            System.Windows.Shapes.Line visualLine, 
-            CustomVector2 start,
-            CustomVector2 end)
-        {
-            visualLine.X1 = start.X;
-            visualLine.Y1 = start.Y;
-            visualLine.X2 = end.X;
-            visualLine.Y2 = end.Y;
-        }
-
-        private void ShowGhostBall(CustomVector2 position)
-        {
-            Canvas.SetLeft(_ghostBall, position.X - _simulation.CueBall.Radius);
-            Canvas.SetTop(_ghostBall, position.Y - _simulation.CueBall.Radius);
+            UpdateTableAppearance();
         }
 
         private void UpdateAimLine()
@@ -196,9 +293,6 @@ namespace billiards_wpf_
             {
                 return;
             }
-
-            _ghostBall.Visibility = Visibility.Collapsed;
-            _bounceLine.Visibility = Visibility.Collapsed;
 
             _aimLine.Stroke = Brushes.White;
             _bounceLine.Stroke = Brushes.Yellow;
@@ -258,8 +352,6 @@ namespace billiards_wpf_
 
                     ShowGhostBall(firstBallHitPoint);
 
-                    _aimLine.Visibility = Visibility.Visible;
-                    _ghostBall.Visibility = Visibility.Visible;
                     _bounceLine.Visibility = Visibility.Collapsed;
 
                     return;
@@ -290,20 +382,10 @@ namespace billiards_wpf_
                         bounceEndPoint = bounceBallHitPoint;
 
                         ShowGhostBall(bounceBallHitPoint);
-
-                        _ghostBall.Visibility = Visibility.Visible;
                     }
 
-                    //первая линия: от битка до борта
-
                     DrawAimSegment(_aimLine, origin, wallHitPoint);
-
-                    //вторая линия: отражение от борта
-
                     DrawAimSegment(_bounceLine, wallHitPoint, bounceEndPoint);
-
-                    _aimLine.Visibility = Visibility.Visible;
-                    _bounceLine.Visibility = Visibility.Visible;
 
                     return;
                 }
@@ -322,24 +404,10 @@ namespace billiards_wpf_
             {
                 endPoint = ballHitPoint;
 
-                Canvas.SetLeft(
-                    _ghostBall,
-                    ballHitPoint.X - _simulation.CueBall.Radius);
-
-                Canvas.SetTop(
-                    _ghostBall,
-                    ballHitPoint.Y - _simulation.CueBall.Radius);
-
-                _ghostBall.Visibility = Visibility.Visible;
+                ShowGhostBall(ballHitPoint);
             }
 
-            _aimLine.X1 = _simulation.CueBall.Position.X;
-            _aimLine.Y1 = _simulation.CueBall.Position.Y;
-
-            _aimLine.X2 = endPoint.X;
-            _aimLine.Y2 = endPoint.Y;
-
-            _aimLine.Visibility = Visibility.Visible;
+            DrawAimSegment(_aimLine, _simulation.CueBall.Position,endPoint);
         }
 
         private void WorldCanvas_MouseMove(object sender, MouseEventArgs e)
@@ -438,6 +506,7 @@ namespace billiards_wpf_
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             _stopwatch.Start();
+            _fpsLastUpdateTime = _stopwatch.Elapsed.TotalSeconds;
             _previousFrameTime = _stopwatch.Elapsed.TotalSeconds;
             CompositionTarget.Rendering += OnRendering;
         }
@@ -446,9 +515,27 @@ namespace billiards_wpf_
         {
             double now = _stopwatch.Elapsed.TotalSeconds;
 
+            //счетчик фпс
+            _fpsFrameCount++;
+
+            double elapsed = now - _fpsLastUpdateTime;
+
+            if (elapsed >= 1.0)
+            {
+                double fps = _fpsFrameCount / elapsed;
+                double ups = _upsUpdateCount / elapsed;
+
+                FpsTextBlock.Text = $"Rendering/s: {fps:F0}";
+                UpsTextBlock.Text = $"Physics UPS: {ups:F0}";
+
+                _fpsFrameCount = 0;
+                _upsUpdateCount = 0;
+                _fpsLastUpdateTime = now;
+            }
+
             if (_isCharging)
             {
-                double elapsed = now - _chargeStartTime;
+                elapsed = now - _chargeStartTime;
                 _shotPower = (float)Math.Min(MaxShotPower, elapsed / ChargeDuration * MaxShotPower);
                 ShotPowerBar.Value = _shotPower;
             }
@@ -459,7 +546,15 @@ namespace billiards_wpf_
             );
             _previousFrameTime = now;
 
-            _simulation.Update(deltaTime);
+            _physicsAccumulator += deltaTime;
+
+            while (_physicsAccumulator >= FixedPhysicsDeltaTime)
+            {
+                _simulation.Update(FixedPhysicsDeltaTime);
+                _physicsAccumulator -= FixedPhysicsDeltaTime;
+
+                _upsUpdateCount++;
+            }
 
             if (!_simulation.AreAllBallsStopped())
             {

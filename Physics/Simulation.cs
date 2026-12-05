@@ -12,11 +12,22 @@ namespace Ball2D
         private List<Line> _lines = new List<Line>();
         public SimulationSettings Settings = new SimulationSettings();
         public BilliardTable billiardTable = new BilliardTable();
-
+        private bool _cueBallPendingReset = false;
+        public bool IsCueBallPendingReset => _cueBallPendingReset;
         public Ball CueBall { get; private set; }
 
         int WorldWidth = 800;
         int WorldHeight = 500;
+
+        private void ResetCueBall()
+        {
+            CueBall.Position = new CustomVector2(
+                billiardTable.Left + billiardTable.Width / 4,
+                billiardTable.Top + billiardTable.Height / 2
+            );
+
+            CueBall.Velocity = CustomVector2.Zero;
+        }
 
         public Simulation()
         {
@@ -115,11 +126,19 @@ namespace Ball2D
             foreach (var ball in _balls)
             {
                 ball.Update(deltaTime, Settings.Friction);
-                Physics.ResolveScreenBounds(ball, WorldWidth, WorldHeight);
+                //Physics.ResolveScreenBounds(ball, WorldWidth, WorldHeight);
 
-                if (billiardTable.IsBallPocketed(ball) && ball != CueBall)
+                if (billiardTable.IsBallPocketed(ball))
                 {
-                    ballsInPocket.Add(ball);
+                    if (ball == CueBall)
+                    {
+                        ResetCueBall();
+                    }
+                    else
+                    {
+                        ballsInPocket.Add(ball);
+                    }
+
                     continue;
                 }
 

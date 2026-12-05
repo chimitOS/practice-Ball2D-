@@ -37,6 +37,22 @@
               VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="12">
                 <StackPanel Grid.Column = "1">
+                    
+                    <TextBlock Text="Производительность"
+                               FontWeight="Bold"
+                               Margin="0,15,0,5"/>
+
+                    <TextBlock x:Name="FpsTextBlock"
+                               Text="FPS: --"
+                               FontSize="16"
+                               FontWeight="Bold"
+                               Foreground="Green"/>
+                    
+                    <TextBlock x:Name="UpsTextBlock"
+                               Text="Physics UPS: --"
+                               FontSize="16"
+                               FontWeight="Bold"
+                               Foreground="SteelBlue"/>
 
                     <TextBlock Text="Трение поверхности"
                                FontWeight ="SemiBold"
@@ -64,6 +80,12 @@
                             Value = "1">
                     </Slider>
 
+                    <TextBlock
+                        Text="{Binding ElementName=BallRestitutionSlider,
+                        Path=Value,
+                        StringFormat={}{0:F2}}"
+                        Margin="0,5,0,10"/>
+
                     <TextBlock Text="Коэффициент упругости стен"
                                FontWeight ="SemiBold"
                                Margin="0,10,0,4"/>
@@ -73,6 +95,12 @@
                             Maximum = "1"
                             Value = "1">
                     </Slider>
+
+                    <TextBlock
+                        Text="{Binding ElementName=WallRestitutionSlider,
+                        Path=Value,
+                        StringFormat={}{0:F2}}"
+                        Margin="0,5,0,10"/>
 
                     <TextBlock Text="{
                         Binding ElementName=RestitutionSlider, 
@@ -95,7 +123,20 @@
                         <ComboBoxItem Content="Удлинённая"/>
                         <ComboBoxItem Content="С отскоком"/>
                     </ComboBox>
-                    
+
+                    <TextBlock Text="Материал поверхности"
+                               FontWeight="Bold"
+                               Margin="0,10,0,5"/>
+
+                    <ComboBox x:Name="SurfaceMaterialComboBox"
+                              SelectedIndex="0">
+                        
+                        <ComboBoxItem Content="Сукно"/>
+                        <ComboBoxItem Content="Лёд"/>
+                        <ComboBoxItem Content="Песок"/>
+                        
+                    </ComboBox>
+
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
