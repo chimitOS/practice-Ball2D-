@@ -160,6 +160,35 @@ namespace billiards_wpf_
             UpdateBallVisuals();
         }
 
+        private void HideAimVisuals()
+        {
+            if (_aimLine != null)
+                _aimLine.Visibility = Visibility.Collapsed;
+
+            if (_bounceLine != null)
+                _bounceLine.Visibility = Visibility.Collapsed;
+
+            if (_ghostBall != null)
+                _ghostBall.Visibility = Visibility.Collapsed;
+        }
+
+        private void DrawAimSegment(
+            System.Windows.Shapes.Line visualLine, 
+            CustomVector2 start,
+            CustomVector2 end)
+        {
+            visualLine.X1 = start.X;
+            visualLine.Y1 = start.Y;
+            visualLine.X2 = end.X;
+            visualLine.Y2 = end.Y;
+        }
+
+        private void ShowGhostBall(CustomVector2 position)
+        {
+            Canvas.SetLeft(_ghostBall, position.X - _simulation.CueBall.Radius);
+            Canvas.SetTop(_ghostBall, position.Y - _simulation.CueBall.Radius);
+        }
+
         private void UpdateAimLine()
         {
 
@@ -177,9 +206,7 @@ namespace billiards_wpf_
             if (_isCharging || !_simulation.AreAllBallsStopped() || !_ballVisuals.ContainsKey(_simulation.CueBall) ||
                 _aimDirection.LengthSquared() < 0.00000001f)
             {
-                _aimLine.Visibility = Visibility.Collapsed;
-                _bounceLine.Visibility = Visibility.Collapsed;
-                _ghostBall.Visibility = Visibility.Collapsed;
+                HideAimVisuals();
                 return;
             }
 
@@ -227,14 +254,9 @@ namespace billiards_wpf_
                 //ситуация 1: шар находится ближе борта
                 if (ballFound && distanceToBall <= distanceToWall)
                 {
-                    _aimLine.X1 = origin.X;
-                    _aimLine.Y1 = origin.Y;
+                    DrawAimSegment(_aimLine, origin, firstBallHitPoint);
 
-                    _aimLine.X2 = firstBallHitPoint.X;
-                    _aimLine.Y2 = firstBallHitPoint.Y;
-
-                    Canvas.SetLeft(_ghostBall, firstBallHitPoint.X - _simulation.CueBall.Radius);
-                    Canvas.SetTop(_ghostBall, firstBallHitPoint.Y - _simulation.CueBall.Radius);
+                    ShowGhostBall(firstBallHitPoint);
 
                     _aimLine.Visibility = Visibility.Visible;
                     _ghostBall.Visibility = Visibility.Visible;
@@ -267,30 +289,18 @@ namespace billiards_wpf_
                     {
                         bounceEndPoint = bounceBallHitPoint;
 
-                        Canvas.SetLeft(
-                            _ghostBall,
-                            bounceBallHitPoint.X - _simulation.CueBall.Radius);
-
-                        Canvas.SetTop(
-                            _ghostBall,
-                            bounceBallHitPoint.Y - _simulation.CueBall.Radius);
+                        ShowGhostBall(bounceBallHitPoint);
 
                         _ghostBall.Visibility = Visibility.Visible;
                     }
 
                     //первая линия: от битка до борта
-                    _aimLine.X1 = origin.X;
-                    _aimLine.Y1 = origin.Y;
 
-                    _aimLine.X2 = wallHitPoint.X;
-                    _aimLine.Y2 = wallHitPoint.Y;
+                    DrawAimSegment(_aimLine, origin, wallHitPoint);
 
                     //вторая линия: отражение от борта
-                    _bounceLine.X1 = wallHitPoint.X;
-                    _bounceLine.Y1 = wallHitPoint.Y;
 
-                    _bounceLine.X2 = bounceEndPoint.X;
-                    _bounceLine.Y2 = bounceEndPoint.Y;
+                    DrawAimSegment(_bounceLine, wallHitPoint, bounceEndPoint);
 
                     _aimLine.Visibility = Visibility.Visible;
                     _bounceLine.Visibility = Visibility.Visible;
@@ -397,9 +407,7 @@ namespace billiards_wpf_
             _shotPower = 0;
             WorldCanvas.CaptureMouse();
 
-            _aimLine.Visibility = Visibility.Collapsed;
-            _bounceLine.Visibility = Visibility.Collapsed;
-            _ghostBall.Visibility = Visibility.Collapsed;
+            HideAimVisuals();
         }
 
         private void WorldCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -455,9 +463,7 @@ namespace billiards_wpf_
 
             if (!_simulation.AreAllBallsStopped())
             {
-                _aimLine.Visibility = Visibility.Collapsed;
-                _bounceLine.Visibility = Visibility.Collapsed;
-                _ghostBall.Visibility = Visibility.Collapsed;
+                HideAimVisuals();
             }
 
             UpdateBallVisuals();
