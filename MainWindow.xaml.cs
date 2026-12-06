@@ -167,6 +167,37 @@ namespace billiards_wpf_
             _sandBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/sand.jpg");
         }
 
+        //Кисть для шара
+        private RadialGradientBrush CreateBallBrush(bool isCueBall)
+        {
+            RadialGradientBrush brush = new RadialGradientBrush
+            {
+                Center = new Point(0.5, 0.5),          //центр радиального градиента 
+                GradientOrigin = new Point(0.3, 0.25), //точка, из которой расходится градиент
+                RadiusX = 0.7,                         //радиусы градиента
+                RadiusY = 0.7
+            };
+
+            if (isCueBall)
+            {
+                brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 255, 255), 0.0));
+
+                brush.GradientStops.Add(new GradientStop(Color.FromRgb(230, 230, 230), 0.45));
+
+                brush.GradientStops.Add(new GradientStop(Color.FromRgb(110, 110, 110), 1.0));
+
+            } else
+            {
+                brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 190, 190), 0.0));
+
+                brush.GradientStops.Add(new GradientStop(Color.FromRgb(220, 35, 45), 0.45));
+
+                brush.GradientStops.Add(new GradientStop(Color.FromRgb(85, 5, 15), 1.0));
+            }
+
+            return brush;
+        }
+
         public MainWindow()
         {
             InitializeComponent();
@@ -231,6 +262,10 @@ namespace billiards_wpf_
                 WorldCanvas.Children.Add(visual);
             }
 
+            //создаем кисти
+            var whiteBrush = CreateBallBrush(true);
+            var redBrush = CreateBallBrush(false);
+
             foreach (var ball in _simulation.Balls)
             {
                 var visual = new Ellipse
@@ -240,8 +275,8 @@ namespace billiards_wpf_
                     Stroke = Brushes.Black,
                     StrokeThickness = 2,
                     Fill = ball == _simulation.CueBall
-                        ? Brushes.White
-                        : Brushes.Red
+                        ? whiteBrush
+                        : redBrush
                 };
 
                 _ballVisuals.Add(ball, visual);
