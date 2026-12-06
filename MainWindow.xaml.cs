@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Effects;
 
 namespace billiards_wpf_
 {
@@ -195,6 +196,7 @@ namespace billiards_wpf_
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(85, 5, 15), 1.0));
             }
 
+            brush.Freeze();
             return brush;
         }
 
@@ -266,9 +268,21 @@ namespace billiards_wpf_
             var whiteBrush = CreateBallBrush(true);
             var redBrush = CreateBallBrush(false);
 
+            //реализация теней (DropShadowEffect)
+            var ballShadow = new DropShadowEffect
+            {
+                Color = Colors.Black,
+                Direction = 315,
+                ShadowDepth = 2,
+                BlurRadius = 4,
+                Opacity = 0.4
+            };
+
+            ballShadow.Freeze();
+
             foreach (var ball in _simulation.Balls)
             {
-                var visual = new Ellipse
+                var visual = new Ellipse 
                 {
                     Width = ball.Radius * 2,
                     Height = ball.Radius * 2,
@@ -276,7 +290,8 @@ namespace billiards_wpf_
                     StrokeThickness = 2,
                     Fill = ball == _simulation.CueBall
                         ? whiteBrush
-                        : redBrush
+                        : redBrush,
+                    Effect = ballShadow
                 };
 
                 _ballVisuals.Add(ball, visual);
