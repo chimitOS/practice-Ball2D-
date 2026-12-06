@@ -221,6 +221,22 @@ namespace billiards_wpf_
 
         private void CreateVisuals()
         {
+            var table = _simulation.billiardTable;
+            const float frameThickness = 24f;
+
+            var frameVisual = new Rectangle
+            {
+                Width = table.Width + frameThickness * 2,
+                Height = table.Height + frameThickness * 2,
+                Fill = Brushes.SaddleBrown,
+                IsHitTestVisible = false
+            };
+
+            Canvas.SetLeft(frameVisual, table.Left - frameThickness);
+            Canvas.SetTop(frameVisual, table.Top - frameThickness);
+
+            WorldCanvas.Children.Add(frameVisual);
+
             _tableVisual = new Rectangle
             {
                 Width = _simulation.billiardTable.Width,
@@ -233,35 +249,142 @@ namespace billiards_wpf_
 
             WorldCanvas.Children.Add(_tableVisual);
 
-            foreach (var pocketsPos in _simulation.billiardTable.Pockets)
-            {
-                var pockets = new Ellipse
-                {
-                    Width = _simulation.billiardTable.PocketRadius * 2,
-                    Height = _simulation.billiardTable.PocketRadius * 2,
-                    Stroke = Brushes.Black,
-                    StrokeThickness = 3,
-                    Fill = Brushes.Black
-                };
-
-                Canvas.SetLeft(pockets, pocketsPos.X - _simulation.billiardTable.PocketRadius);
-                Canvas.SetTop(pockets, pocketsPos.Y - _simulation.billiardTable.PocketRadius);
-
-                WorldCanvas.Children.Add(pockets);
-            }
 
             foreach (var line in _simulation.Lines)
             {
-                var visual = new System.Windows.Shapes.Line
+                float offsetX = 0f;
+                float offsetY = 0f;
+
+                if (line.Start.Y == line.End.Y)
                 {
-                    X1 = line.Start.X,
-                    Y1 = line.Start.Y,
-                    X2 = line.End.X,
-                    Y2 = line.End.Y,
-                    Stroke = Brushes.Black,
-                    StrokeThickness = 4
+                    if (line.Start.Y == _simulation.billiardTable.Top)
+                    {
+                        offsetY = -1f; 
+                    }
+                    else if (line.Start.Y == _simulation.billiardTable.Bottom)
+                    {
+                        offsetY = 1f;
+                    }
+                }
+                else if (line.Start.X == line.End.X)
+                {
+                    if (line.Start.X == _simulation.billiardTable.Left)
+                    {
+                        offsetX = -1f;
+                    }
+                    else if (line.Start.X == _simulation.billiardTable.Right)
+                    {
+                        offsetX = 1f;
+                    }
+                }
+
+                var woodRail = new System.Windows.Shapes.Line
+                {
+                    X1 = line.Start.X + offsetX * 12f,
+                    Y1 = line.Start.Y + offsetY * 12f,
+                    X2 = line.End.X + offsetX * 12f,
+                    Y2 = line.End.Y + offsetY * 12f,
+
+                    Stroke = Brushes.SaddleBrown,
+                    StrokeThickness = 24,
+
+                    StrokeStartLineCap = PenLineCap.Flat,
+                    StrokeEndLineCap = PenLineCap.Flat,
+
+                    IsHitTestVisible = false
                 };
-                WorldCanvas.Children.Add(visual);
+
+                WorldCanvas.Children.Add(woodRail);
+
+                var rubberRail = new System.Windows.Shapes.Line
+                {
+                    X1 = line.Start.X + offsetX * 4.5f,
+                    Y1 = line.Start.Y + offsetY * 4.5f,
+                    X2 = line.End.X + offsetX * 4.5f,
+                    Y2 = line.End.Y + offsetY * 4.5f,
+
+                    Stroke = Brushes.DarkSlateGray,
+                    StrokeThickness = 9,
+
+                    StrokeStartLineCap = PenLineCap.Flat,
+                    StrokeEndLineCap = PenLineCap.Flat,
+
+                    IsHitTestVisible = false
+                };
+
+                WorldCanvas.Children.Add(rubberRail);
+
+                var railHighlight = new System.Windows.Shapes.Line
+                {
+                    X1 = line.Start.X + offsetX * 1f,
+                    Y1 = line.Start.Y + offsetY * 1f,
+                    X2 = line.End.X + offsetX * 1f,
+                    Y2 = line.End.Y + offsetY * 1f,
+
+                    Stroke = Brushes.DarkSeaGreen,
+                    StrokeThickness = 2,
+
+                    StrokeStartLineCap = PenLineCap.Flat,
+                    StrokeEndLineCap = PenLineCap.Flat,
+
+                    IsHitTestVisible = false
+                };
+
+                WorldCanvas.Children.Add(railHighlight);
+            }
+
+            foreach (var pocketsPos in _simulation.billiardTable.Pockets)
+            {
+                float radius = _simulation.billiardTable.PocketRadius;
+
+                var pocketRim = new Ellipse
+                {
+                    Width = radius * 2 + 8,
+                    Height = radius * 2 + 8,
+
+                    Fill = Brushes.DarkSlateGray,
+                    Stroke = Brushes.Silver,
+                    StrokeThickness = 2,
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(pocketRim, pocketsPos.X - pocketRim.Width / 2);
+                Canvas.SetTop(pocketRim, pocketsPos.Y - pocketRim.Height / 2);
+
+                WorldCanvas.Children.Add(pocketRim);
+
+                var pocketDepthBrush = new RadialGradientBrush
+                {
+                    Center = new Point(0.5, 0.5),
+                    GradientOrigin = new Point(0.4, 0.3),
+                    RadiusX = 0.7,
+                    RadiusY = 0.7
+                };
+
+                pocketDepthBrush.GradientStops.Add(new GradientStop(Color.FromRgb(32, 32, 32), 0.0));
+
+                pocketDepthBrush.GradientStops.Add(new GradientStop(Color.FromRgb(9, 9, 9), 0.5));
+
+                pocketDepthBrush.GradientStops.Add(new GradientStop(Colors.Black, 1.0));
+
+                pocketDepthBrush.Freeze();
+
+                var pocket = new Ellipse
+                {
+                    Width = radius * 2,
+                    Height = radius * 2,
+
+                    Fill = pocketDepthBrush,
+                    Stroke = Brushes.Black,
+                    StrokeThickness = 1,
+
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(pocket, pocketsPos.X - radius);
+                Canvas.SetTop(pocket, pocketsPos.Y - radius);
+
+                WorldCanvas.Children.Add(pocket);
             }
 
             //создаем кисти
@@ -561,6 +684,21 @@ namespace billiards_wpf_
             CompositionTarget.Rendering += OnRendering;
         }
 
+        private void UpdateShotPowerColor()
+        {
+            if (_shotPower <= 329 && _shotPower >= 0)
+            {
+                ShotPowerBar.Foreground = Brushes.LimeGreen;
+            } if (_shotPower <= 659 && _shotPower > 329)
+            {
+                ShotPowerBar.Foreground = Brushes.Orange;
+            } if (_shotPower <= 1000 && _shotPower > 659)
+            {
+                ShotPowerBar.Foreground = Brushes.Red;
+            }
+
+        }
+
         private void OnRendering(object sender, EventArgs e)
         {
             double now = _stopwatch.Elapsed.TotalSeconds;
@@ -586,8 +724,13 @@ namespace billiards_wpf_
             if (_isCharging)
             {
                 elapsed = now - _chargeStartTime;
-                _shotPower = (float)Math.Min(MaxShotPower, elapsed / ChargeDuration * MaxShotPower);
+                double cycleTime = elapsed % ChargeDuration;
+
+                _shotPower = (float)(
+                    cycleTime / ChargeDuration * MaxShotPower
+                );
                 ShotPowerBar.Value = _shotPower;
+                UpdateShotPowerColor();
             }
 
             float deltaTime = (float)Math.Min(
