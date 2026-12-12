@@ -187,7 +187,8 @@ namespace billiards_wpf_
 
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(110, 110, 110), 1.0));
 
-            } else
+            }
+            else
             {
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 190, 190), 0.0));
 
@@ -198,6 +199,22 @@ namespace billiards_wpf_
 
             brush.Freeze();
             return brush;
+        }
+
+        private void MainWindow_StateChanged(object sender, EventArgs e)
+        {
+            if (WindowState != WindowState.Maximized)
+                return;
+
+            WindowState = WindowState.Normal;
+
+            Rect workArea = SystemParameters.WorkArea;
+
+            Width = Math.Min(2400, workArea.Width - 40);
+            Height = Math.Min(1180, workArea.Height - 40);
+
+            Left = workArea.Left + (workArea.Width - Width) / 2;
+            Top = workArea.Top + (workArea.Height - Height) / 2;
         }
 
         public MainWindow()
@@ -259,7 +276,7 @@ namespace billiards_wpf_
                 {
                     if (line.Start.Y == _simulation.billiardTable.Top)
                     {
-                        offsetY = -1f; 
+                        offsetY = -1f;
                     }
                     else if (line.Start.Y == _simulation.billiardTable.Bottom)
                     {
@@ -405,7 +422,7 @@ namespace billiards_wpf_
 
             foreach (var ball in _simulation.Balls)
             {
-                var visual = new Ellipse 
+                var visual = new Ellipse
                 {
                     Width = ball.Radius * 2,
                     Height = ball.Radius * 2,
@@ -580,7 +597,7 @@ namespace billiards_wpf_
                 ShowGhostBall(ballHitPoint);
             }
 
-            DrawAimSegment(_aimLine, _simulation.CueBall.Position,endPoint);
+            DrawAimSegment(_aimLine, _simulation.CueBall.Position, endPoint);
         }
 
         private void WorldCanvas_MouseMove(object sender, MouseEventArgs e)
@@ -673,7 +690,7 @@ namespace billiards_wpf_
 
         private void Trajectory_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-                UpdateAimLine();
+            UpdateAimLine();
         }
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -689,10 +706,12 @@ namespace billiards_wpf_
             if (_shotPower <= 329 && _shotPower >= 0)
             {
                 ShotPowerBar.Foreground = Brushes.LimeGreen;
-            } if (_shotPower <= 659 && _shotPower > 329)
+            }
+            if (_shotPower <= 659 && _shotPower > 329)
             {
                 ShotPowerBar.Foreground = Brushes.Orange;
-            } if (_shotPower <= 1000 && _shotPower > 659)
+            }
+            if (_shotPower <= 1000 && _shotPower > 659)
             {
                 ShotPowerBar.Foreground = Brushes.Red;
             }
@@ -762,7 +781,7 @@ namespace billiards_wpf_
             var activeBalls = new HashSet<Ball>(_simulation.Balls);
 
             foreach (var ball in _simulation.Balls)
-            { 
+            {
                 var visual = _ballVisuals[ball];
 
                 Canvas.SetLeft(visual, ball.Position.X - ball.Radius);

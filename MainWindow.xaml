@@ -2,10 +2,14 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Ball2D — WPF"
-        Width="1050"
-        Height="540"
+        Width="1202"
+        Height="592"
         MinWidth="600"
         MinHeight="400"
+        MaxWidth="2400"
+        MaxHeight="1180"
+        WindowStartupLocation="CenterScreen"
+        StateChanged="MainWindow_StateChanged"
         SizeToContent="Manual"
         ResizeMode="CanResize"
         WindowState="Normal">
@@ -22,8 +26,8 @@
 
             <Canvas Grid.Column = "0"
                     x:Name="WorldCanvas"
-                    Width="800"
-                    Height="500"
+                    Width="728"
+                    Height="388"
                     Background="#FFF5F5F5"
                     ClipToBounds="True"
                     MouseMove="WorldCanvas_MouseMove"
@@ -33,113 +37,150 @@
 
         </Viewbox>
 
+
+        <!-- Правая панель настроек -->
         <ScrollViewer Grid.Column="1"
-              VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="12">
-                <StackPanel Grid.Column = "1">
-                    
-                    <TextBlock Text="Производительность"
-                               FontWeight="Bold"
-                               Margin="0,15,0,5"/>
+              Background="#F5F7FA"
+              VerticalScrollBarVisibility="Auto"
+              HorizontalScrollBarVisibility="Disabled">
 
-                    <TextBlock x:Name="FpsTextBlock"
-                               Text="FPS: --"
-                               FontSize="16"
-                               FontWeight="Bold"
-                               Foreground="Green"/>
-                    
-                    <TextBlock x:Name="UpsTextBlock"
-                               Text="Physics UPS: --"
-                               FontSize="16"
-                               FontWeight="Bold"
-                               Foreground="SteelBlue"/>
+            <ScrollViewer.Resources>
+                <Style TargetType="GroupBox">
+                    <Setter Property="Margin" Value="0,0,0,12"/>
+                    <Setter Property="Padding" Value="10"/>
+                    <Setter Property="Background" Value="White"/>
+                    <Setter Property="BorderBrush" Value="#C9D2DC"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                </Style>
 
-                    <TextBlock Text="Трение поверхности"
-                               FontWeight ="SemiBold"
-                               Margin="0,10,0,4"/>
+                <Style TargetType="Slider">
+                    <Setter Property="Margin" Value="0,6,0,0"/>
+                </Style>
 
-                    <Slider x:Name ="FrictionSlider"
-                            Minimum ="0"
-                            Maximum = "300"
-                            Value = "25"
-                            ToolTip="Определяет скорость замедления шара на поверхности"/>
+                <Style TargetType="ComboBox">
+                    <Setter Property="Margin" Value="0,5,0,0"/>
+                    <Setter Property="Height" Value="28"/>
+                </Style>
+            </ScrollViewer.Resources>
 
-                    <TextBlock Text="{
-                        Binding ElementName=FrictionSlider,
-                        Path =Value,
-                        StringFormat= F0}"
-                        Margin="0,2,0,8"/>
+            <StackPanel Margin="10">
 
-                    <TextBlock Text="Коэффициент упругости шаров"
-                               FontWeight ="SemiBold"
-                               Margin="0,10,0,4"/>
+                <GroupBox Header="Производительность">
+                    <StackPanel>
 
-                    <Slider x:Name = "BallRestitutionSlider"
-                            Minimum = "0"
-                            Maximum ="1"
-                            Value = "1">
-                    </Slider>
+                        <TextBlock x:Name="FpsTextBlock"
+                           Text="Rendering/s: 0"
+                           Foreground="Green"
+                           FontWeight="SemiBold"
+                           Margin="0,4"/>
 
-                    <TextBlock
-                        Text="{Binding ElementName=BallRestitutionSlider,
-                        Path=Value,
-                        StringFormat={}{0:F2}}"
-                        Margin="0,5,0,10"/>
+                        <TextBlock x:Name="UpsTextBlock"
+                           Text="Physics UPS: 0"
+                           Foreground="SteelBlue"
+                           FontWeight="SemiBold"
+                           Margin="0,4"/>
 
-                    <TextBlock Text="Коэффициент упругости стен"
-                               FontWeight ="SemiBold"
-                               Margin="0,10,0,4"/>
+                    </StackPanel>
+                </GroupBox>
 
-                    <Slider x:Name = "WallRestitutionSlider"
-                            Minimum = "0"
-                            Maximum = "1"
-                            Value = "1">
-                    </Slider>
+                <GroupBox Header="Поверхность стола">
+                    <StackPanel>
 
-                    <TextBlock
-                        Text="{Binding ElementName=WallRestitutionSlider,
-                        Path=Value,
-                        StringFormat={}{0:F2}}"
-                        Margin="0,5,0,10"/>
+                        <TextBlock Text="Материал поверхности"/>
 
-                    <TextBlock Text="{
-                        Binding ElementName=RestitutionSlider, 
-                        Path=Value,
-                        StringFormat= F2 }"/>
+                        <ComboBox x:Name="SurfaceMaterialComboBox"
+                          SelectedIndex="0"
+                          Margin="0,5,0,14">
+                            <ComboBoxItem Content="Сукно"/>
+                            <ComboBoxItem Content="Лёд"/>
+                            <ComboBoxItem Content="Песок"/>
+                        </ComboBox>
 
-                    <TextBlock Text="Сила удара"/>
+                        <TextBlock Text="Трение поверхности"/>
 
-                    <ProgressBar x:Name="ShotPowerBar"
-                                 Minimum="0"
-                                 Maximum="1000"
-                                 Value="0"
-                                 Height="20"/>
+                        <Slider x:Name="FrictionSlider"
+                        Minimum="0"
+                        Maximum="250"/>
 
-                    <ComboBox x:Name="Trajectory"
-                                        Width="230"
-                                        SelectedIndex="0"
-                                        SelectionChanged="Trajectory_SelectionChanged">
-                        <ComboBoxItem Content="Обычная" />
-                        <ComboBoxItem Content="Удлинённая"/>
-                        <ComboBoxItem Content="С отскоком"/>
-                    </ComboBox>
+                        <TextBlock Text="{Binding ElementName=FrictionSlider,
+                                          Path=Value,
+                                          StringFormat=F0}"
+                           Foreground="Gray"
+                           HorizontalAlignment="Right"
+                           Margin="0,4,0,0"/>
 
-                    <TextBlock Text="Материал поверхности"
-                               FontWeight="Bold"
-                               Margin="0,10,0,5"/>
+                    </StackPanel>
+                </GroupBox>
 
-                    <ComboBox x:Name="SurfaceMaterialComboBox"
-                              SelectedIndex="0">
-                        
-                        <ComboBoxItem Content="Сукно"/>
-                        <ComboBoxItem Content="Лёд"/>
-                        <ComboBoxItem Content="Песок"/>
-                        
-                    </ComboBox>
+                <GroupBox Header="Физика столкновений">
+                    <StackPanel>
 
-                </StackPanel>
+                        <TextBlock Text="Коэффициент упругости шаров"
+                           TextWrapping="Wrap"/>
+
+                        <Slider x:Name="BallRestitutionSlider"
+                        Minimum="0"
+                        Maximum="1"
+                        TickFrequency="0.01"/>
+
+                        <TextBlock Text="{Binding ElementName=BallRestitutionSlider,
+                                          Path=Value,
+                                          StringFormat=F2}"
+                           Foreground="Gray"
+                           HorizontalAlignment="Right"
+                           Margin="0,4,0,14"/>
+
+                        <TextBlock Text="Коэффициент упругости бортов"
+                           TextWrapping="Wrap"/>
+
+                        <Slider x:Name="WallRestitutionSlider"
+                        Minimum="0"
+                        Maximum="1"
+                        TickFrequency="0.01"/>
+
+                        <TextBlock Text="{Binding ElementName=WallRestitutionSlider,
+                                          Path=Value,
+                                          StringFormat=F2}"
+                           Foreground="Gray"
+                           HorizontalAlignment="Right"
+                           Margin="0,4,0,0"/>
+
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Удар и прицеливание">
+                    <StackPanel>
+
+                        <TextBlock Text="Режим траектории"/>
+
+                        <ComboBox x:Name="Trajectory"
+                          SelectedIndex="0"
+                          SelectionChanged="Trajectory_SelectionChanged"
+                          Margin="0,5,0,14">
+                            <ComboBoxItem Content="Обычная"/>
+                            <ComboBoxItem Content="Удлинённая"/>
+                            <ComboBoxItem Content="С отскоком"/>
+                        </ComboBox>
+
+                        <TextBlock Text="Сила удара"/>
+
+                        <ProgressBar x:Name="ShotPowerBar"
+                             Minimum="0"
+                             Maximum="1000"
+                             Height="14"
+                             Margin="0,7,0,8"/>
+
+                        <TextBlock Text="Удерживай ЛКМ для накопления силы"
+                           TextWrapping="Wrap"
+                           Foreground="Gray"
+                           FontSize="11"/>
+
+                    </StackPanel>
+                </GroupBox>
+
             </StackPanel>
         </ScrollViewer>
+
 
 
     </Grid>
