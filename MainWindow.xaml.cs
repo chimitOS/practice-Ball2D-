@@ -33,9 +33,11 @@ namespace billiards_wpf_
         private const float ChargeDuration = 2f;
         private Rectangle _tableVisual;
 
+        //текстуры
         private ImageBrush _feltBrush;
         private ImageBrush _iceBrush;
         private ImageBrush _sandBrush;
+        private ImageBrush _woodBrush;
 
         private CustomVector2 _shotDirection; //направление, зафиксированное при начале зарядки удара
         private CustomVector2 _aimDirection;  //текущее направление прицеливания
@@ -46,6 +48,16 @@ namespace billiards_wpf_
 
         private const float FixedPhysicsDeltaTime = 1f / 240f;
         private double _physicsAccumulator = 0;
+
+        //кий
+        private Canvas _cueVisual;
+        private RotateTransform _cueRotation;     //поворот кия
+
+        private const double CueLength = 240;     //длина кия 
+        private const double CueHeight = 12;      //высота холста кия
+
+        private const float CueGap = 5f;          //расстояние между кием и битком
+        private const float MaxCuePullback = 45f; //максимальное отведение кия назад
 
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -166,10 +178,15 @@ namespace billiards_wpf_
             _feltBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/cloth.jpg");
             _iceBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/ice.jpg");
             _sandBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/sand.jpg");
+
+            _woodBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/wood.png");
+
+            _woodBrush.Viewport = new Rect(0, 0, 320, 160);
+            _woodBrush.TileMode = TileMode.FlipXY;
         }
 
-        //Кисть для шара
-        private RadialGradientBrush CreateBallBrush(bool isCueBall)
+        //кисть для шара
+        private RadialGradientBrush CreateBallBrush(bool isWhite)
         {
             RadialGradientBrush brush = new RadialGradientBrush
             {
@@ -179,21 +196,17 @@ namespace billiards_wpf_
                 RadiusY = 0.7
             };
 
-            if (isCueBall)
+            if (isWhite)
             {
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 255, 255), 0.0));
-
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(230, 230, 230), 0.45));
-
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(110, 110, 110), 1.0));
 
             }
             else
             {
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 190, 190), 0.0));
-
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(220, 35, 45), 0.45));
-
                 brush.GradientStops.Add(new GradientStop(Color.FromRgb(85, 5, 15), 1.0));
             }
 
@@ -215,6 +228,73 @@ namespace billiards_wpf_
 
             Left = workArea.Left + (workArea.Width - Width) / 2;
             Top = workArea.Top + (workArea.Height - Height) / 2;
+        }
+
+        private void CreateRailMarker(double x, double y)
+        {
+            const double size = 3.5;
+
+            var pearlBrush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(1, 1)
+            };
+
+            pearlBrush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 255, 245), 0.0));
+            pearlBrush.GradientStops.Add(new GradientStop(Color.FromRgb(215, 225, 220), 0.5));
+            pearlBrush.GradientStops.Add(new GradientStop(Color.FromRgb(160, 170, 175), 1.0));
+
+            var marker = new Polygon
+            {
+                Points = new PointCollection
+                {
+                    new Point(size, 0),
+                    new Point(size * 2, size),
+                    new Point(size, size * 2),
+                    new Point(0, size)
+                },
+
+                Fill = pearlBrush,
+                Stroke = Brushes.Gray,
+                StrokeThickness = 0.5,
+                IsHitTestVisible = false
+            };
+
+            Canvas.SetLeft(marker, x - size);
+            Canvas.SetTop(marker, y - size);
+
+            WorldCanvas.Children.Add(marker);
+        }
+
+        private void CreateRailMarkers(double frameThickness, double railWidth)
+        {
+            var table = _simulation.billiardTable;
+
+            double offset = (frameThickness + railWidth) / 2;
+
+            double stepX = table.Width / 8.0;
+            double stepY = table.Height / 4.0;
+
+            // Верхняя и нижняя стороны
+            for (int i = 1; i < 8; i++)
+            {
+                if (i == 4)
+                    continue;
+
+                double x = table.Left + i * stepX;
+
+                CreateRailMarker(x, table.Top - offset);
+                CreateRailMarker(x, table.Bottom + offset);
+            }
+
+            // Левая и правая стороны
+            for (int i = 1; i < 4; i++)
+            {
+                double y = table.Top + i * stepY;
+
+                CreateRailMarker(table.Left - offset, y);
+                CreateRailMarker(table.Right + offset, y);
+            }
         }
 
         public MainWindow()
@@ -239,13 +319,15 @@ namespace billiards_wpf_
         private void CreateVisuals()
         {
             var table = _simulation.billiardTable;
-            const float frameThickness = 24f;
+            const float frameThickness = 36f;
 
             var frameVisual = new Rectangle
             {
                 Width = table.Width + frameThickness * 2,
                 Height = table.Height + frameThickness * 2,
-                Fill = Brushes.SaddleBrown,
+                RadiusX = 22,
+                RadiusY = 22,
+                Fill = _woodBrush,
                 IsHitTestVisible = false
             };
 
@@ -295,37 +377,39 @@ namespace billiards_wpf_
                     }
                 }
 
-                var woodRail = new System.Windows.Shapes.Line
+                Point start = new Point(line.Start.X, line.Start.Y);
+                Point end = new Point(line.End.X, line.End.Y);
+
+                Vector tangent = end - start;
+                tangent.Normalize();
+
+                Vector outward = new Vector(offsetX, offsetY);
+
+                const double railWidth = 14;
+                const double jawWidth = 14;
+
+                //создание градиентной кисти
+                var railBrush = new LinearGradientBrush
                 {
-                    X1 = line.Start.X + offsetX * 12f,
-                    Y1 = line.Start.Y + offsetY * 12f,
-                    X2 = line.End.X + offsetX * 12f,
-                    Y2 = line.End.Y + offsetY * 12f,
+                    StartPoint = new Point(0.5 + offsetX * 0.5, 0.5 + offsetY * 0.5),
 
-                    Stroke = Brushes.SaddleBrown,
-                    StrokeThickness = 24,
-
-                    StrokeStartLineCap = PenLineCap.Flat,
-                    StrokeEndLineCap = PenLineCap.Flat,
-
-                    IsHitTestVisible = false
+                    EndPoint = new Point(0.5 - offsetX * 0.5, 0.5 - offsetY * 0.5)
                 };
 
-                WorldCanvas.Children.Add(woodRail);
+                railBrush.GradientStops.Add(new GradientStop(Color.FromRgb(20, 50, 25), 0.0));
+                railBrush.GradientStops.Add(new GradientStop(Color.FromRgb(35, 100, 40), 0.4));
+                railBrush.GradientStops.Add(new GradientStop(Color.FromRgb(15, 55, 20), 1.0));
 
-                var rubberRail = new System.Windows.Shapes.Line
+                var rubberRail = new Polygon
                 {
-                    X1 = line.Start.X + offsetX * 4.5f,
-                    Y1 = line.Start.Y + offsetY * 4.5f,
-                    X2 = line.End.X + offsetX * 4.5f,
-                    Y2 = line.End.Y + offsetY * 4.5f,
-
-                    Stroke = Brushes.DarkSlateGray,
-                    StrokeThickness = 9,
-
-                    StrokeStartLineCap = PenLineCap.Flat,
-                    StrokeEndLineCap = PenLineCap.Flat,
-
+                    Points = new PointCollection
+                    {
+                        start,
+                        end,
+                        end + outward * railWidth + tangent * jawWidth,
+                        start + outward * railWidth - tangent * jawWidth
+                    },
+                    Fill = railBrush,
                     IsHitTestVisible = false
                 };
 
@@ -338,8 +422,8 @@ namespace billiards_wpf_
                     X2 = line.End.X + offsetX * 1f,
                     Y2 = line.End.Y + offsetY * 1f,
 
-                    Stroke = Brushes.DarkSeaGreen,
-                    StrokeThickness = 2,
+                    Stroke = new SolidColorBrush(Color.FromArgb(110, 115, 160, 100)),
+                    StrokeThickness = 1,
 
                     StrokeStartLineCap = PenLineCap.Flat,
                     StrokeEndLineCap = PenLineCap.Flat,
@@ -354,22 +438,6 @@ namespace billiards_wpf_
             {
                 float radius = _simulation.billiardTable.PocketRadius;
 
-                var pocketRim = new Ellipse
-                {
-                    Width = radius * 2 + 8,
-                    Height = radius * 2 + 8,
-
-                    Fill = Brushes.DarkSlateGray,
-                    Stroke = Brushes.Silver,
-                    StrokeThickness = 2,
-                    IsHitTestVisible = false
-                };
-
-                Canvas.SetLeft(pocketRim, pocketsPos.X - pocketRim.Width / 2);
-                Canvas.SetTop(pocketRim, pocketsPos.Y - pocketRim.Height / 2);
-
-                WorldCanvas.Children.Add(pocketRim);
-
                 var pocketDepthBrush = new RadialGradientBrush
                 {
                     Center = new Point(0.5, 0.5),
@@ -379,9 +447,7 @@ namespace billiards_wpf_
                 };
 
                 pocketDepthBrush.GradientStops.Add(new GradientStop(Color.FromRgb(32, 32, 32), 0.0));
-
                 pocketDepthBrush.GradientStops.Add(new GradientStop(Color.FromRgb(9, 9, 9), 0.5));
-
                 pocketDepthBrush.GradientStops.Add(new GradientStop(Colors.Black, 1.0));
 
                 pocketDepthBrush.Freeze();
@@ -392,8 +458,8 @@ namespace billiards_wpf_
                     Height = radius * 2,
 
                     Fill = pocketDepthBrush,
-                    Stroke = Brushes.Black,
-                    StrokeThickness = 1,
+                    Stroke = Brushes.DarkSlateGray,
+                    StrokeThickness = 1.5,
 
                     IsHitTestVisible = false
                 };
@@ -402,6 +468,79 @@ namespace billiards_wpf_
                 Canvas.SetTop(pocket, pocketsPos.Y - radius);
 
                 WorldCanvas.Children.Add(pocket);
+
+                //сетка
+                var netCanvas = new Canvas
+                {
+                    Width = radius * 2,
+                    Height = radius * 2,
+                    IsHitTestVisible = false,
+
+                    Clip = new EllipseGeometry(
+                        new Point(radius, radius),
+                        radius - 2,
+                        radius - 2)
+                };
+
+                float diameter = radius * 2;
+                float spacing = 10f;
+
+                for (float i = -diameter; i <= diameter; i += spacing)
+                {
+                    var line1 = new System.Windows.Shapes.Line
+                    {
+                        X1 = i,
+                        Y1 = 0,
+                        X2 = i + diameter,
+                        Y2 = diameter,
+                        Stroke = new SolidColorBrush(Color.FromRgb(140, 115, 85)),
+                        StrokeThickness = 1.0,
+                        Opacity = 0.6
+                    };
+
+                    var line2 = new System.Windows.Shapes.Line
+                    {
+                        X1 = i + diameter,
+                        Y1 = 0,
+                        X2 = i,
+                        Y2 = diameter,
+                        Stroke = Brushes.DarkGray,
+                        StrokeThickness = 0.8,
+                        Opacity = 0.45
+                    };
+
+                    netCanvas.Children.Add(line1);
+                    netCanvas.Children.Add(line2);
+                }
+
+                //эффект глубины
+                var shadowBrush = new RadialGradientBrush
+                {
+                    Center = new Point(0.5, 0.5),
+                    GradientOrigin = new Point(0.5, 0.5),
+                    RadiusX = 0.5,
+                    RadiusY = 0.5
+                };
+
+                shadowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(20, 0, 0, 0), 0.0));
+                shadowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(80, 0, 0, 0), 0.6));
+                shadowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(240, 0, 0, 0), 1.0));
+
+                var pocketShadow = new Ellipse
+                {
+                    Width = diameter,
+                    Height = diameter,
+                    Fill = shadowBrush,
+                    IsHitTestVisible = false
+                };
+
+                netCanvas.Children.Add(pocketShadow);
+
+                Canvas.SetLeft(netCanvas, pocketsPos.X - radius);
+                Canvas.SetTop(netCanvas, pocketsPos.Y - radius);
+
+                WorldCanvas.Children.Add(netCanvas);
+                CreateRailMarkers(frameThickness, 14.0);
             }
 
             //создаем кисти
@@ -413,9 +552,9 @@ namespace billiards_wpf_
             {
                 Color = Colors.Black,
                 Direction = 315,
-                ShadowDepth = 2,
+                ShadowDepth = 1.8,
                 BlurRadius = 4,
-                Opacity = 0.4
+                Opacity = 0.45
             };
 
             ballShadow.Freeze();
@@ -426,11 +565,15 @@ namespace billiards_wpf_
                 {
                     Width = ball.Radius * 2,
                     Height = ball.Radius * 2,
-                    Stroke = Brushes.Black,
-                    StrokeThickness = 2,
+                    Stroke = ball == _simulation.CueBall 
+
+                        ? new SolidColorBrush(Color.FromRgb(65, 10, 15))
+                        : new SolidColorBrush(Color.FromRgb(110, 115, 115)),
+
+                    StrokeThickness = 0.7,
                     Fill = ball == _simulation.CueBall
-                        ? whiteBrush
-                        : redBrush,
+                        ? redBrush
+                        : whiteBrush,
                     Effect = ballShadow
                 };
 
@@ -471,9 +614,130 @@ namespace billiards_wpf_
             WorldCanvas.Children.Add(_aimLine);
             WorldCanvas.Children.Add(_bounceLine);
             WorldCanvas.Children.Add(_ghostBall);
-
+            
+            CreateCueVisual();
             UpdateBallVisuals();
             UpdateTableAppearance();
+        }
+
+        private void CreateCueVisual()
+        {
+            _cueVisual = new Canvas
+            {
+                Width = CueLength,
+                Height = CueHeight,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+
+            //деревянная часть кия
+            var shaft = new Polygon
+            {
+                Points = new PointCollection
+                {
+                    new Point(0, 1),
+                    new Point(CueLength - 8, 4),
+                    new Point(CueLength - 8, 8),
+                    new Point(0, 11)
+                },
+
+                Fill = new LinearGradientBrush(
+                    Color.FromRgb(235, 210, 165),
+                    Color.FromRgb(145, 105, 55),
+                    90)
+            };
+
+            //тёмная рукоять
+            var handle = new Polygon
+            {
+                Points = new PointCollection
+                {
+                    new Point(0, 1),
+                    new Point(80, 2),
+                    new Point(80, 10),
+                    new Point(0, 11)
+                },
+
+                Fill = Brushes.SaddleBrown
+            };
+
+            //наконечник
+            var ferrule = new Rectangle
+            {
+                Width = 6,
+                Height = 4,
+                Fill = Brushes.Ivory
+            };
+
+            Canvas.SetLeft(ferrule, CueLength - 8);
+            Canvas.SetTop(ferrule, 4);
+
+            //наклейка
+            var tip = new Rectangle
+            {
+                Width = 2,
+                Height = 4,
+                Fill = Brushes.SteelBlue
+            };
+
+            Canvas.SetLeft(tip, CueLength - 2);
+            Canvas.SetTop(tip, 4);
+
+            _cueVisual.Children.Add(shaft);
+            _cueVisual.Children.Add(handle);
+            _cueVisual.Children.Add(ferrule);
+            _cueVisual.Children.Add(tip);
+
+            _cueRotation = new RotateTransform(0, CueLength, CueHeight / 2);
+
+            _cueVisual.RenderTransform = _cueRotation;
+
+            WorldCanvas.Children.Add(_cueVisual);
+        }
+
+        private void UpdateCueVisual()
+        {
+            if (_cueVisual == null)
+                return;
+
+            if (!_simulation.AreAllBallsStopped())
+            {
+                _cueVisual.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            CustomVector2 direction = _isCharging
+                ? _shotDirection
+                : _aimDirection;
+
+            if (direction.LengthSquared() < 0.00000001f)
+            {
+                _cueVisual.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            direction = direction.Normalized();
+
+            var ball = _simulation.CueBall;
+
+            float pullback = _isCharging
+                ? (_shotPower / MaxShotPower) * MaxCuePullback
+                : 0f;
+
+            float distance = ball.Radius + CueGap + pullback;
+
+            CustomVector2 tipPosition =
+                ball.Position - direction * distance;
+
+            double angle = Math.Atan2(direction.Y, direction.X)
+                           * 180.0 / Math.PI;
+
+            Canvas.SetLeft(_cueVisual, tipPosition.X - CueLength);
+            Canvas.SetTop(_cueVisual, tipPosition.Y - CueHeight / 2);
+
+            _cueRotation.Angle = angle;
+
+            _cueVisual.Visibility = Visibility.Visible;
         }
 
         private void UpdateAimLine()
@@ -774,6 +1038,7 @@ namespace billiards_wpf_
             }
 
             UpdateBallVisuals();
+            UpdateCueVisual();
         }
 
         private void UpdateBallVisuals()

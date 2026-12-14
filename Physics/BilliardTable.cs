@@ -6,10 +6,11 @@ namespace billiards_wpf_.Physics
     public class BilliardTable
     {
         //игровое поле
-        public float Left = 60;
-        public float Top = 80;
+        public float Left = 36;
+        public float Top = 36;
         public float Width = 680;
-        public float Height = 340;
+        public float Height = 320;
+        public float PocketOffset = 10f;
         public float Right => Left + Width;
         public float Bottom => Top + Height;
 
@@ -21,12 +22,23 @@ namespace billiards_wpf_.Physics
 
         public BilliardTable()
         {
-            Pockets.Add(new CustomVector2(Left, Top));
-            Pockets.Add(new CustomVector2(CenterX, Top));
-            Pockets.Add(new CustomVector2(Right, Top));
-            Pockets.Add(new CustomVector2(Left, Bottom));
-            Pockets.Add(new CustomVector2(CenterX, Bottom));
-            Pockets.Add(new CustomVector2(Right, Bottom));
+            Pockets.Add(new CustomVector2(
+                Left - PocketOffset, Top - PocketOffset));
+
+            Pockets.Add(new CustomVector2(
+                CenterX, Top - PocketOffset));
+
+            Pockets.Add(new CustomVector2(
+                Right + PocketOffset, Top - PocketOffset));
+
+            Pockets.Add(new CustomVector2(
+                Left - PocketOffset, Bottom + PocketOffset));
+
+            Pockets.Add(new CustomVector2(
+                CenterX, Bottom + PocketOffset));
+
+            Pockets.Add(new CustomVector2(
+                Right + PocketOffset, Bottom + PocketOffset));
         }
 
         /// <summary>

@@ -26,8 +26,8 @@
 
             <Canvas Grid.Column = "0"
                     x:Name="WorldCanvas"
-                    Width="728"
-                    Height="388"
+                    Width="752"
+                    Height="392"
                     Background="#FFF5F5F5"
                     ClipToBounds="True"
                     MouseMove="WorldCanvas_MouseMove"
@@ -37,8 +37,6 @@
 
         </Viewbox>
 
-
-        <!-- Правая панель настроек -->
         <ScrollViewer Grid.Column="1"
               Background="#F5F7FA"
               VerticalScrollBarVisibility="Auto"
@@ -180,8 +178,5 @@
 
             </StackPanel>
         </ScrollViewer>
-
-
-
     </Grid>
 </Window>
