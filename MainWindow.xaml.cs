@@ -58,6 +58,13 @@ namespace billiards_wpf_
 
         private const float CueGap = 5f;          //расстояние между кием и битком
         private const float MaxCuePullback = 45f; //максимальное отведение кия назад
+        
+        //состояния удара
+        private bool _isStriking = false;
+        private double _strikeStartTime;
+        private float _strikeStartGap;
+
+        private const double StrikeDuration = 0.1;
 
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -620,6 +627,19 @@ namespace billiards_wpf_
             UpdateTableAppearance();
         }
 
+        //0 — кий начал двигаться к битку
+        //0.5 — прошёл половину расстояния
+        //1 — достиг битка
+        private float GetStrikeProgress(double now)
+        {
+            return (float)Math.Min(
+                1.0,
+                Math.Max(
+                    0.0,
+                    (now - _strikeStartTime) / StrikeDuration
+                )
+            );
+        }
         private void CreateCueVisual()
         {
             _cueVisual = new Canvas
@@ -706,7 +726,7 @@ namespace billiards_wpf_
                 return;
             }
 
-            CustomVector2 direction = _isCharging
+            CustomVector2 direction = (_isCharging || _isStriking)
                 ? _shotDirection
                 : _aimDirection;
 
@@ -724,7 +744,21 @@ namespace billiards_wpf_
                 ? (_shotPower / MaxShotPower) * MaxCuePullback
                 : 0f;
 
-            float distance = ball.Radius + CueGap + pullback;
+            float gap = CueGap;
+
+            if (_isCharging)
+            {
+                gap += (_shotPower / MaxShotPower) * MaxCuePullback;
+            }
+            else if (_isStriking)
+            {
+                float progress = GetStrikeProgress(
+                    _stopwatch.Elapsed.TotalSeconds);
+
+                gap = _strikeStartGap * (1f - progress);
+            }
+
+            float distance = ball.Radius + gap;
 
             CustomVector2 tipPosition =
                 ball.Position - direction * distance;
@@ -866,7 +900,7 @@ namespace billiards_wpf_
 
         private void WorldCanvas_MouseMove(object sender, MouseEventArgs e)
         {
-            if (_isCharging)
+            if (_isCharging || _isStriking)
             {
                 return;
             }
@@ -892,7 +926,7 @@ namespace billiards_wpf_
 
         private void WorldCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (_isCharging)
+            if (_isCharging || _isStriking)
             {
                 return;
             }
@@ -946,7 +980,11 @@ namespace billiards_wpf_
 
             _isCharging = false;
 
-            _simulation.CueBall.Velocity = _shotDirection * _shotPower;
+            _isStriking = true;
+            _strikeStartTime = _stopwatch.Elapsed.TotalSeconds;
+
+            _strikeStartGap = CueGap +
+                (_shotPower / MaxShotPower) * MaxCuePullback;
 
             ShotPowerBar.Value = 0;
 
@@ -1014,6 +1052,14 @@ namespace billiards_wpf_
                 );
                 ShotPowerBar.Value = _shotPower;
                 UpdateShotPowerColor();
+            }
+
+            if (_isStriking && GetStrikeProgress(now) >= 1f)
+            {
+                _isStriking = false;
+
+                _simulation.CueBall.Velocity =
+                    _shotDirection * _shotPower;
             }
 
             float deltaTime = (float)Math.Min(
