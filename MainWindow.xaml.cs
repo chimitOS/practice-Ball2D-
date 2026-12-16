@@ -547,46 +547,9 @@ namespace billiards_wpf_
                 Canvas.SetTop(netCanvas, pocketsPos.Y - radius);
 
                 WorldCanvas.Children.Add(netCanvas);
-                CreateRailMarkers(frameThickness, 14.0);
             }
 
-            //создаем кисти
-            var whiteBrush = CreateBallBrush(true);
-            var redBrush = CreateBallBrush(false);
-
-            //реализация теней (DropShadowEffect)
-            var ballShadow = new DropShadowEffect
-            {
-                Color = Colors.Black,
-                Direction = 315,
-                ShadowDepth = 1.8,
-                BlurRadius = 4,
-                Opacity = 0.45
-            };
-
-            ballShadow.Freeze();
-
-            foreach (var ball in _simulation.Balls)
-            {
-                var visual = new Ellipse
-                {
-                    Width = ball.Radius * 2,
-                    Height = ball.Radius * 2,
-                    Stroke = ball == _simulation.CueBall 
-
-                        ? new SolidColorBrush(Color.FromRgb(65, 10, 15))
-                        : new SolidColorBrush(Color.FromRgb(110, 115, 115)),
-
-                    StrokeThickness = 0.7,
-                    Fill = ball == _simulation.CueBall
-                        ? redBrush
-                        : whiteBrush,
-                    Effect = ballShadow
-                };
-
-                _ballVisuals.Add(ball, visual);
-                WorldCanvas.Children.Add(visual);
-            }
+            CreateRailMarkers(frameThickness, 14.0);
 
             _aimLine = new System.Windows.Shapes.Line
             {
@@ -618,6 +581,11 @@ namespace billiards_wpf_
                 IsHitTestVisible = false
             };
 
+            foreach (var ball in _simulation.Balls)
+            {
+                CreateBallVisual(ball);
+            }
+
             WorldCanvas.Children.Add(_aimLine);
             WorldCanvas.Children.Add(_bounceLine);
             WorldCanvas.Children.Add(_ghostBall);
@@ -626,6 +594,43 @@ namespace billiards_wpf_
             UpdateBallVisuals();
             UpdateTableAppearance();
         }
+
+        private Ellipse CreateBallVisual(Ball ball)
+        {
+            bool isCueBall = ball == _simulation.CueBall;
+
+            var ballShadow = new DropShadowEffect
+            {
+                Color = Colors.Black,
+                Direction = 315,
+                ShadowDepth = 1.8,
+                BlurRadius = 4,
+                Opacity = 0.45
+            };
+
+            ballShadow.Freeze();
+
+            var visual = new Ellipse
+            {
+                Width = ball.Radius * 2,
+                Height = ball.Radius * 2,
+
+                Fill = CreateBallBrush(!isCueBall),
+
+                Stroke = isCueBall
+                    ? new SolidColorBrush(Color.FromRgb(65, 10, 15))
+                    : new SolidColorBrush(Color.FromRgb(110, 115, 115)),
+
+                StrokeThickness = 0.7,
+                Effect = ballShadow
+            };
+
+            _ballVisuals.Add(ball, visual);
+            WorldCanvas.Children.Add(visual);
+
+            return visual;
+        }
+
 
         //0 — кий начал двигаться к битку
         //0.5 — прошёл половину расстояния
@@ -980,6 +985,8 @@ namespace billiards_wpf_
 
             _isCharging = false;
 
+            _simulation.SaveBeforeShot();
+
             _isStriking = true;
             _strikeStartTime = _stopwatch.Elapsed.TotalSeconds;
 
@@ -1093,7 +1100,10 @@ namespace billiards_wpf_
 
             foreach (var ball in _simulation.Balls)
             {
-                var visual = _ballVisuals[ball];
+                if (!_ballVisuals.TryGetValue(ball, out var visual))
+                {
+                    visual = CreateBallVisual(ball);
+                }
 
                 Canvas.SetLeft(visual, ball.Position.X - ball.Radius);
                 Canvas.SetTop(visual, ball.Position.Y - ball.Radius);
@@ -1111,11 +1121,52 @@ namespace billiards_wpf_
 
             foreach (var ball in ballsToRemove)
             {
-                var visual = _ballVisuals[ball];
+                if (!_ballVisuals.TryGetValue(ball, out var visual))
+                {
+                    visual = CreateBallVisual(ball);
+                }
 
                 WorldCanvas.Children.Remove(visual);
 
                 _ballVisuals.Remove(ball);
+            }
+        }
+
+        //сбрасывает состояние управления после восстановления
+        private void RefreshAfterRestore()
+        {
+            _isCharging = false;
+            _isStriking = false;
+            _shotPower = 0;
+
+            if (Mouse.Captured == WorldCanvas)
+                WorldCanvas.ReleaseMouseCapture();
+
+            ShotPowerBar.Value = 0;
+
+            _physicsAccumulator = 0;
+            _previousFrameTime = _stopwatch.Elapsed.TotalSeconds;
+
+            HideAimVisuals();
+
+            UpdateBallVisuals();
+            UpdateAimLine();
+            UpdateCueVisual();
+        }
+
+        //обработка нажатия кнопок
+        private void RestartButton_Click(object sender, RoutedEventArgs e)
+        {
+            _simulation.Restart();
+
+            RefreshAfterRestore();
+        }
+
+        private void UndoButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_simulation.UndoLastShot())
+            {
+                RefreshAfterRestore();
             }
         }
 

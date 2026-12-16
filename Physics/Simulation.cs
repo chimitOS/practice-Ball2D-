@@ -19,6 +19,14 @@ namespace Ball2D
         int WorldWidth = 800;
         int WorldHeight = 500;
 
+        //история состояний
+        private readonly Stack<List<BallState>> _shotHistory = 
+            new Stack<List<BallState>>();
+
+        private readonly List<BallState> _initialState;
+
+        public bool CanUndo => _shotHistory.Count > 0;
+
         private void ResetCueBall()
         {
             CueBall.Position = new CustomVector2(
@@ -32,6 +40,7 @@ namespace Ball2D
         public Simulation()
         {
             Initialize();
+            _initialState = CaptureState();
         }
         private void Initialize()
         {
@@ -117,6 +126,73 @@ namespace Ball2D
                 }
             }
             return true;
+        }
+
+        //состояния шаров
+        private class BallState
+        {
+            public Ball Ball;
+            public CustomVector2 Position;
+            public CustomVector2 Velocity;
+
+            public BallState(Ball ball)
+            {
+                Ball = ball;
+                Position = ball.Position;
+                Velocity = ball.Velocity;
+            }
+        }
+
+        //создание "снимка" состояния
+        private List<BallState> CaptureState()
+        {
+            var state = new List<BallState>();
+
+            foreach (var ball in _balls)
+            {
+                state.Add(new BallState(ball));
+            }
+
+            return state;
+        }
+
+        //cохранение состояния перед ударом
+        public void SaveBeforeShot()
+        {
+            _shotHistory.Push(CaptureState());
+        }
+
+        //восстановление состояния перед ударом
+        private void RestoreState(List<BallState> state)
+        {
+            _balls.Clear();
+
+            foreach (var ballState in state)
+            {
+                ballState.Ball.Position = ballState.Position;
+                ballState.Ball.Velocity = ballState.Velocity;
+
+                _balls.Add(ballState.Ball);
+            }
+        }
+
+        //шаг назад
+        public bool UndoLastShot()
+        {
+            if (_shotHistory.Count == 0)
+                return false;
+
+            RestoreState(_shotHistory.Pop());
+
+            return true;
+        }
+
+        //новая партия
+        public void Restart()
+        {
+            RestoreState(_initialState);
+
+            _shotHistory.Clear();
         }
 
         public void Update(float deltaTime)

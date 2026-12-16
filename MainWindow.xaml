@@ -81,6 +81,50 @@
                     </StackPanel>
                 </GroupBox>
 
+                <GroupBox Header="Управление партией">
+                    <StackPanel>
+                        <Button Content="Новая партия"
+                                Height="30"
+                                Margin="0,5"
+                                Click="RestartButton_Click"/>
+
+                        <Button Content="Шаг назад"
+                                Height="30"
+                                Margin="0,5"
+                                Click="UndoButton_Click"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Удар и прицеливание">
+                    <StackPanel>
+
+                        <TextBlock Text="Режим траектории"/>
+
+                        <ComboBox x:Name="Trajectory"
+                          SelectedIndex="0"
+                          SelectionChanged="Trajectory_SelectionChanged"
+                          Margin="0,5,0,14">
+                            <ComboBoxItem Content="Обычная"/>
+                            <ComboBoxItem Content="Удлинённая"/>
+                            <ComboBoxItem Content="С отскоком"/>
+                        </ComboBox>
+
+                        <TextBlock Text="Сила удара"/>
+
+                        <ProgressBar x:Name="ShotPowerBar"
+                             Minimum="0"
+                             Maximum="1000"
+                             Height="14"
+                             Margin="0,7,0,8"/>
+
+                        <TextBlock Text="Удерживай ЛКМ для накопления силы"
+                           TextWrapping="Wrap"
+                           Foreground="Gray"
+                           FontSize="11"/>
+
+                    </StackPanel>
+                </GroupBox>
+
                 <GroupBox Header="Поверхность стола">
                     <StackPanel>
 
@@ -142,36 +186,6 @@
                            Foreground="Gray"
                            HorizontalAlignment="Right"
                            Margin="0,4,0,0"/>
-
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Удар и прицеливание">
-                    <StackPanel>
-
-                        <TextBlock Text="Режим траектории"/>
-
-                        <ComboBox x:Name="Trajectory"
-                          SelectedIndex="0"
-                          SelectionChanged="Trajectory_SelectionChanged"
-                          Margin="0,5,0,14">
-                            <ComboBoxItem Content="Обычная"/>
-                            <ComboBoxItem Content="Удлинённая"/>
-                            <ComboBoxItem Content="С отскоком"/>
-                        </ComboBox>
-
-                        <TextBlock Text="Сила удара"/>
-
-                        <ProgressBar x:Name="ShotPowerBar"
-                             Minimum="0"
-                             Maximum="1000"
-                             Height="14"
-                             Margin="0,7,0,8"/>
-
-                        <TextBlock Text="Удерживай ЛКМ для накопления силы"
-                           TextWrapping="Wrap"
-                           Foreground="Gray"
-                           FontSize="11"/>
 
                     </StackPanel>
                 </GroupBox>

@@ -20,7 +20,7 @@
                     Friction = 3.0f;
                     break;
                 case SurfaceMaterial.Sand:
-                    Friction = 100.0f;
+                    Friction = 270.0f;
                     break;
             }
         }
