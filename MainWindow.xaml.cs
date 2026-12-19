@@ -1,29 +1,25 @@
 using Ball2D;
 using billiards_wpf_.Physics;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
-using System.Windows.Media.Imaging;
-using System.Windows.Media.Effects;
+
+using billiards_wpf_.Rendering;
+using billiards_wpf_.Research;
 
 namespace billiards_wpf_
 {
     public partial class MainWindow : Window
     {
         private readonly Simulation _simulation = new Simulation();
-        private readonly Dictionary<Ball, Ellipse> _ballVisuals =
-                        new Dictionary<Ball, Ellipse>();
         private readonly Stopwatch _stopwatch = new Stopwatch();
-
-        private System.Windows.Shapes.Line _aimLine;
-        private System.Windows.Shapes.Line _bounceLine;
-
-        private Ellipse _ghostBall;
 
         private double _previousFrameTime;
         private bool _isCharging = false; //показывает, удерживает ли игрок кнопку для накопления силы удара
@@ -31,13 +27,6 @@ namespace billiards_wpf_
         private float _shotPower; //текущая сила удара
         private const float MaxShotPower = 1000f;
         private const float ChargeDuration = 2f;
-        private Rectangle _tableVisual;
-
-        //текстуры
-        private ImageBrush _feltBrush;
-        private ImageBrush _iceBrush;
-        private ImageBrush _sandBrush;
-        private ImageBrush _woodBrush;
 
         private CustomVector2 _shotDirection; //направление, зафиксированное при начале зарядки удара
         private CustomVector2 _aimDirection;  //текущее направление прицеливания
@@ -50,21 +39,30 @@ namespace billiards_wpf_
         private double _physicsAccumulator = 0;
 
         //кий
-        private Canvas _cueVisual;
-        private RotateTransform _cueRotation;     //поворот кия
-
-        private const double CueLength = 240;     //длина кия 
-        private const double CueHeight = 12;      //высота холста кия
-
         private const float CueGap = 5f;          //расстояние между кием и битком
         private const float MaxCuePullback = 45f; //максимальное отведение кия назад
-        
+
         //состояния удара
         private bool _isStriking = false;
         private double _strikeStartTime;
         private float _strikeStartGap;
 
         private const double StrikeDuration = 0.1;
+
+        //состояние паузы
+        private bool _isPaused = false;
+
+        private readonly List<EnergyExperiment> _savedExperiments =
+            new List<EnergyExperiment>();
+
+        private readonly TableRenderer _tableRenderer;
+        private readonly BallRenderer _ballRenderer;
+        private readonly CueRenderer _cueRenderer;
+        private readonly AimRenderer _aimRenderer;
+        private readonly ConfettiRenderer _confettiRenderer;
+
+        private readonly ExperimentRecorder _experimentRecorder;
+        private readonly EnergyGraphRenderer _energyGraphRenderer;
 
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -85,37 +83,49 @@ namespace billiards_wpf_
             _simulation.Settings.WallRestitution = (float)e.NewValue;
         }
 
-        private void HideAimVisuals()
+        //состояние паузы (обработчик кнопки)
+        private void PauseButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_aimLine != null)
-                _aimLine.Visibility = Visibility.Collapsed;
+            _isPaused = !_isPaused;
 
-            if (_bounceLine != null)
-                _bounceLine.Visibility = Visibility.Collapsed;
+            _physicsAccumulator = 0;
 
-            if (_ghostBall != null)
-                _ghostBall.Visibility = Visibility.Collapsed;
+            PauseButton.Content = _isPaused
+                ? "Продолжить"
+                : "Пауза";
+
+            StepButton.IsEnabled = _isPaused;
+        }
+        private void RedrawEnergyGraph()
+        {
+            _energyGraphRenderer?.Redraw(
+                _experimentRecorder.Samples,
+                _savedExperiments);
         }
 
-        private void DrawAimSegment(
-            System.Windows.Shapes.Line visualLine,
-            CustomVector2 start,
-            CustomVector2 end)
+        private void AdvancePhysicsStep()
         {
-            visualLine.X1 = start.X;
-            visualLine.Y1 = start.Y;
-            visualLine.X2 = end.X;
-            visualLine.Y2 = end.Y;
+            _simulation.Update(FixedPhysicsDeltaTime);
 
-            visualLine.Visibility = Visibility.Visible;
+            _upsUpdateCount++;
+
+            if (_experimentRecorder.Advance(FixedPhysicsDeltaTime))
+            {
+                RedrawEnergyGraph();
+            }
         }
 
-        private void ShowGhostBall(CustomVector2 position)
+        //пошаговое моделирование
+        private void StepButton_Click(object sender, RoutedEventArgs e)
         {
-            Canvas.SetLeft(_ghostBall, position.X - _simulation.CueBall.Radius);
-            Canvas.SetTop(_ghostBall, position.Y - _simulation.CueBall.Radius);
+            if (!_isPaused || _isCharging || _isStriking)
+                return;
 
-            _ghostBall.Visibility = Visibility.Visible;
+            AdvancePhysicsStep();
+
+            UpdateBallVisuals();
+            UpdateCueVisual();
+            UpdateGameStatus();
         }
 
         private void SurfaceMaterialComboBox_SelectionChanged(
@@ -142,83 +152,8 @@ namespace billiards_wpf_
 
             _simulation.Settings.ApplyMaterial(material);
             FrictionSlider.Value = _simulation.Settings.Friction;
-            UpdateTableAppearance();
-        }
 
-        private void UpdateTableAppearance()
-        {
-            if (_tableVisual == null)
-            {
-                return;
-            }
-
-            switch (_simulation.Settings.Material)
-            {
-                case SurfaceMaterial.Felt:
-                    _tableVisual.Fill = _feltBrush;
-                    break;
-
-                case SurfaceMaterial.Ice:
-                    _tableVisual.Fill = _iceBrush;
-                    break;
-
-                case SurfaceMaterial.Sand:
-                    _tableVisual.Fill = _sandBrush;
-                    break;
-            }
-        }
-
-        private ImageBrush CreateTextureBrush(string uri)
-        {
-            return new ImageBrush
-            {
-                ImageSource = new BitmapImage(new Uri(uri, UriKind.Absolute)),
-                TileMode = TileMode.Tile,
-                Viewport = new Rect(0, 0, 200, 200),
-                ViewportUnits = BrushMappingMode.Absolute,
-                Stretch = Stretch.Fill
-            };
-        }
-
-        private void InitializeTableBrushes()
-        {
-            _feltBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/cloth.jpg");
-            _iceBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/ice.jpg");
-            _sandBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/sand.jpg");
-
-            _woodBrush = CreateTextureBrush("pack://application:,,,/Assets/Textures/wood.png");
-
-            _woodBrush.Viewport = new Rect(0, 0, 320, 160);
-            _woodBrush.TileMode = TileMode.FlipXY;
-        }
-
-        //кисть для шара
-        private RadialGradientBrush CreateBallBrush(bool isWhite)
-        {
-            RadialGradientBrush brush = new RadialGradientBrush
-            {
-                Center = new Point(0.5, 0.5),          //центр радиального градиента 
-                GradientOrigin = new Point(0.3, 0.25), //точка, из которой расходится градиент
-                RadiusX = 0.7,                         //радиусы градиента
-                RadiusY = 0.7
-            };
-
-            if (isWhite)
-            {
-                brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 255, 255), 0.0));
-                brush.GradientStops.Add(new GradientStop(Color.FromRgb(230, 230, 230), 0.45));
-                brush.GradientStops.Add(new GradientStop(Color.FromRgb(110, 110, 110), 1.0));
-
-            }
-            else
-            {
-                brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 190, 190), 0.0));
-                brush.GradientStops.Add(new GradientStop(Color.FromRgb(220, 35, 45), 0.45));
-                brush.GradientStops.Add(new GradientStop(Color.FromRgb(85, 5, 15), 1.0));
-            }
-
-            brush.Freeze();
-            return brush;
+            _tableRenderer.UpdateAppearance(_simulation.Settings.Material);
         }
 
         private void MainWindow_StateChanged(object sender, EventArgs e)
@@ -237,79 +172,33 @@ namespace billiards_wpf_
             Top = workArea.Top + (workArea.Height - Height) / 2;
         }
 
-        private void CreateRailMarker(double x, double y)
-        {
-            const double size = 3.5;
-
-            var pearlBrush = new LinearGradientBrush
-            {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(1, 1)
-            };
-
-            pearlBrush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 255, 245), 0.0));
-            pearlBrush.GradientStops.Add(new GradientStop(Color.FromRgb(215, 225, 220), 0.5));
-            pearlBrush.GradientStops.Add(new GradientStop(Color.FromRgb(160, 170, 175), 1.0));
-
-            var marker = new Polygon
-            {
-                Points = new PointCollection
-                {
-                    new Point(size, 0),
-                    new Point(size * 2, size),
-                    new Point(size, size * 2),
-                    new Point(0, size)
-                },
-
-                Fill = pearlBrush,
-                Stroke = Brushes.Gray,
-                StrokeThickness = 0.5,
-                IsHitTestVisible = false
-            };
-
-            Canvas.SetLeft(marker, x - size);
-            Canvas.SetTop(marker, y - size);
-
-            WorldCanvas.Children.Add(marker);
-        }
-
-        private void CreateRailMarkers(double frameThickness, double railWidth)
-        {
-            var table = _simulation.billiardTable;
-
-            double offset = (frameThickness + railWidth) / 2;
-
-            double stepX = table.Width / 8.0;
-            double stepY = table.Height / 4.0;
-
-            // Верхняя и нижняя стороны
-            for (int i = 1; i < 8; i++)
-            {
-                if (i == 4)
-                    continue;
-
-                double x = table.Left + i * stepX;
-
-                CreateRailMarker(x, table.Top - offset);
-                CreateRailMarker(x, table.Bottom + offset);
-            }
-
-            // Левая и правая стороны
-            for (int i = 1; i < 4; i++)
-            {
-                double y = table.Top + i * stepY;
-
-                CreateRailMarker(table.Left - offset, y);
-                CreateRailMarker(table.Right + offset, y);
-            }
-        }
-
         public MainWindow()
         {
+            _experimentRecorder = new ExperimentRecorder(_simulation);
+
             InitializeComponent();
-            InitializeTableBrushes();
+
+            _energyGraphRenderer = new EnergyGraphRenderer(
+                EnergyChartCanvas,
+                EnergyGridCanvas,
+                EnergyAxisX,
+                EnergyAxisY,
+                EnergyCurve,
+                BallCollisionMarkers,
+                WallCollisionMarkers,
+                EnergyGraphScaleText,
+                EnergyLegendPanel);
+
+            _tableRenderer = new TableRenderer(WorldCanvas);
+            _ballRenderer = new BallRenderer(WorldCanvas);
+            _cueRenderer = new CueRenderer(WorldCanvas);
+            _aimRenderer = new AimRenderer(WorldCanvas);
+            _confettiRenderer = new ConfettiRenderer(WorldCanvas);
+
             SurfaceMaterialComboBox.SelectionChanged += SurfaceMaterialComboBox_SelectionChanged;
             CreateVisuals();
+
+            _simulation.ObjectBallPocketed += _confettiRenderer.Emit;
 
             FrictionSlider.Value = _simulation.Settings.Friction;
             BallRestitutionSlider.Value = _simulation.Settings.BallRestitution;
@@ -323,314 +212,69 @@ namespace billiards_wpf_
             Closed += MainWindow_Closed;
         }
 
+        private void UpdateBallVisuals()
+        {
+            _ballRenderer.Update(
+                _simulation.Balls,
+                _simulation.CueBall,
+                ShowVelocityVectors.IsChecked == true,
+                ShowVelocityValues.IsChecked == true);
+        }
+
+        private void UpdateAimLine()
+        {
+            if (_aimRenderer == null || _ballRenderer == null)
+                return;
+
+            if (_simulation.IsGameOver ||
+                _isCharging ||
+                _isStriking ||
+                !_simulation.AreAllBallsStopped() ||
+                !_ballRenderer.Contains(_simulation.CueBall) ||
+                _aimDirection.LengthSquared() < 0.00000001f)
+            {
+                _aimRenderer.Hide();
+                return;
+            }
+
+            _aimRenderer.Update(
+                _simulation.CueBall,
+                _aimDirection,
+                _simulation.Balls,
+                _simulation.Lines,
+                _simulation.billiardTable,
+                Trajectory.SelectedIndex,
+                ShowCollisionPrediction.IsChecked == true,
+                _simulation.Settings.BallRestitution);
+        }
+        private void HideAimVisuals()
+        {
+            _aimRenderer?.Hide();
+        }
+
+        private void CreateBallVisuals()
+        {
+            _ballRenderer.Create(_simulation.Balls, _simulation.CueBall);
+        }
+
         private void CreateVisuals()
         {
-            var table = _simulation.billiardTable;
-            const float frameThickness = 36f;
+            _tableRenderer.Create(_simulation.billiardTable, _simulation.Lines);
 
-            var frameVisual = new Rectangle
-            {
-                Width = table.Width + frameThickness * 2,
-                Height = table.Height + frameThickness * 2,
-                RadiusX = 22,
-                RadiusY = 22,
-                Fill = _woodBrush,
-                IsHitTestVisible = false
-            };
+            _aimRenderer.Initialize(_simulation.CueBall.Radius);
 
-            Canvas.SetLeft(frameVisual, table.Left - frameThickness);
-            Canvas.SetTop(frameVisual, table.Top - frameThickness);
+            _aimRenderer.AddCollisionVisuals();
 
-            WorldCanvas.Children.Add(frameVisual);
+            CreateBallVisuals();
 
-            _tableVisual = new Rectangle
-            {
-                Width = _simulation.billiardTable.Width,
-                Height = _simulation.billiardTable.Height,
-                Fill = Brushes.DarkGreen
-            };
+            _aimRenderer.AddForegroundVisuals();
 
-            Canvas.SetLeft(_tableVisual, _simulation.billiardTable.Left);
-            Canvas.SetTop(_tableVisual, _simulation.billiardTable.Top);
+            _cueRenderer.Create();
 
-            WorldCanvas.Children.Add(_tableVisual);
-
-
-            foreach (var line in _simulation.Lines)
-            {
-                float offsetX = 0f;
-                float offsetY = 0f;
-
-                if (line.Start.Y == line.End.Y)
-                {
-                    if (line.Start.Y == _simulation.billiardTable.Top)
-                    {
-                        offsetY = -1f;
-                    }
-                    else if (line.Start.Y == _simulation.billiardTable.Bottom)
-                    {
-                        offsetY = 1f;
-                    }
-                }
-                else if (line.Start.X == line.End.X)
-                {
-                    if (line.Start.X == _simulation.billiardTable.Left)
-                    {
-                        offsetX = -1f;
-                    }
-                    else if (line.Start.X == _simulation.billiardTable.Right)
-                    {
-                        offsetX = 1f;
-                    }
-                }
-
-                Point start = new Point(line.Start.X, line.Start.Y);
-                Point end = new Point(line.End.X, line.End.Y);
-
-                Vector tangent = end - start;
-                tangent.Normalize();
-
-                Vector outward = new Vector(offsetX, offsetY);
-
-                const double railWidth = 14;
-                const double jawWidth = 14;
-
-                //создание градиентной кисти
-                var railBrush = new LinearGradientBrush
-                {
-                    StartPoint = new Point(0.5 + offsetX * 0.5, 0.5 + offsetY * 0.5),
-
-                    EndPoint = new Point(0.5 - offsetX * 0.5, 0.5 - offsetY * 0.5)
-                };
-
-                railBrush.GradientStops.Add(new GradientStop(Color.FromRgb(20, 50, 25), 0.0));
-                railBrush.GradientStops.Add(new GradientStop(Color.FromRgb(35, 100, 40), 0.4));
-                railBrush.GradientStops.Add(new GradientStop(Color.FromRgb(15, 55, 20), 1.0));
-
-                var rubberRail = new Polygon
-                {
-                    Points = new PointCollection
-                    {
-                        start,
-                        end,
-                        end + outward * railWidth + tangent * jawWidth,
-                        start + outward * railWidth - tangent * jawWidth
-                    },
-                    Fill = railBrush,
-                    IsHitTestVisible = false
-                };
-
-                WorldCanvas.Children.Add(rubberRail);
-
-                var railHighlight = new System.Windows.Shapes.Line
-                {
-                    X1 = line.Start.X + offsetX * 1f,
-                    Y1 = line.Start.Y + offsetY * 1f,
-                    X2 = line.End.X + offsetX * 1f,
-                    Y2 = line.End.Y + offsetY * 1f,
-
-                    Stroke = new SolidColorBrush(Color.FromArgb(110, 115, 160, 100)),
-                    StrokeThickness = 1,
-
-                    StrokeStartLineCap = PenLineCap.Flat,
-                    StrokeEndLineCap = PenLineCap.Flat,
-
-                    IsHitTestVisible = false
-                };
-
-                WorldCanvas.Children.Add(railHighlight);
-            }
-
-            foreach (var pocketsPos in _simulation.billiardTable.Pockets)
-            {
-                float radius = _simulation.billiardTable.PocketRadius;
-
-                var pocketDepthBrush = new RadialGradientBrush
-                {
-                    Center = new Point(0.5, 0.5),
-                    GradientOrigin = new Point(0.4, 0.3),
-                    RadiusX = 0.7,
-                    RadiusY = 0.7
-                };
-
-                pocketDepthBrush.GradientStops.Add(new GradientStop(Color.FromRgb(32, 32, 32), 0.0));
-                pocketDepthBrush.GradientStops.Add(new GradientStop(Color.FromRgb(9, 9, 9), 0.5));
-                pocketDepthBrush.GradientStops.Add(new GradientStop(Colors.Black, 1.0));
-
-                pocketDepthBrush.Freeze();
-
-                var pocket = new Ellipse
-                {
-                    Width = radius * 2,
-                    Height = radius * 2,
-
-                    Fill = pocketDepthBrush,
-                    Stroke = Brushes.DarkSlateGray,
-                    StrokeThickness = 1.5,
-
-                    IsHitTestVisible = false
-                };
-
-                Canvas.SetLeft(pocket, pocketsPos.X - radius);
-                Canvas.SetTop(pocket, pocketsPos.Y - radius);
-
-                WorldCanvas.Children.Add(pocket);
-
-                //сетка
-                var netCanvas = new Canvas
-                {
-                    Width = radius * 2,
-                    Height = radius * 2,
-                    IsHitTestVisible = false,
-
-                    Clip = new EllipseGeometry(
-                        new Point(radius, radius),
-                        radius - 2,
-                        radius - 2)
-                };
-
-                float diameter = radius * 2;
-                float spacing = 10f;
-
-                for (float i = -diameter; i <= diameter; i += spacing)
-                {
-                    var line1 = new System.Windows.Shapes.Line
-                    {
-                        X1 = i,
-                        Y1 = 0,
-                        X2 = i + diameter,
-                        Y2 = diameter,
-                        Stroke = new SolidColorBrush(Color.FromRgb(140, 115, 85)),
-                        StrokeThickness = 1.0,
-                        Opacity = 0.6
-                    };
-
-                    var line2 = new System.Windows.Shapes.Line
-                    {
-                        X1 = i + diameter,
-                        Y1 = 0,
-                        X2 = i,
-                        Y2 = diameter,
-                        Stroke = Brushes.DarkGray,
-                        StrokeThickness = 0.8,
-                        Opacity = 0.45
-                    };
-
-                    netCanvas.Children.Add(line1);
-                    netCanvas.Children.Add(line2);
-                }
-
-                //эффект глубины
-                var shadowBrush = new RadialGradientBrush
-                {
-                    Center = new Point(0.5, 0.5),
-                    GradientOrigin = new Point(0.5, 0.5),
-                    RadiusX = 0.5,
-                    RadiusY = 0.5
-                };
-
-                shadowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(20, 0, 0, 0), 0.0));
-                shadowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(80, 0, 0, 0), 0.6));
-                shadowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(240, 0, 0, 0), 1.0));
-
-                var pocketShadow = new Ellipse
-                {
-                    Width = diameter,
-                    Height = diameter,
-                    Fill = shadowBrush,
-                    IsHitTestVisible = false
-                };
-
-                netCanvas.Children.Add(pocketShadow);
-
-                Canvas.SetLeft(netCanvas, pocketsPos.X - radius);
-                Canvas.SetTop(netCanvas, pocketsPos.Y - radius);
-
-                WorldCanvas.Children.Add(netCanvas);
-            }
-
-            CreateRailMarkers(frameThickness, 14.0);
-
-            _aimLine = new System.Windows.Shapes.Line
-            {
-                Stroke = Brushes.White,
-                StrokeThickness = 2,
-                StrokeDashArray = new DoubleCollection { 5, 5 },
-                Visibility = Visibility.Collapsed,
-                IsHitTestVisible = false
-            };
-
-            _bounceLine = new System.Windows.Shapes.Line
-            {
-                Stroke = Brushes.Yellow,
-                StrokeThickness = 2,
-                StrokeDashArray = new DoubleCollection { 5, 5 },
-                Visibility = Visibility.Collapsed,
-                IsHitTestVisible = false
-            };
-
-            _ghostBall = new Ellipse
-            {
-                Width = _simulation.CueBall.Radius * 2,
-                Height = _simulation.CueBall.Radius * 2,
-                Stroke = Brushes.White,
-                StrokeThickness = 1.5,
-                StrokeDashArray = new DoubleCollection { 3, 3 },
-                Fill = Brushes.Transparent,
-                Visibility = Visibility.Collapsed,
-                IsHitTestVisible = false
-            };
-
-            foreach (var ball in _simulation.Balls)
-            {
-                CreateBallVisual(ball);
-            }
-
-            WorldCanvas.Children.Add(_aimLine);
-            WorldCanvas.Children.Add(_bounceLine);
-            WorldCanvas.Children.Add(_ghostBall);
-            
-            CreateCueVisual();
             UpdateBallVisuals();
-            UpdateTableAppearance();
+
+            _tableRenderer.UpdateAppearance(_simulation.Settings.Material);
         }
-
-        private Ellipse CreateBallVisual(Ball ball)
-        {
-            bool isCueBall = ball == _simulation.CueBall;
-
-            var ballShadow = new DropShadowEffect
-            {
-                Color = Colors.Black,
-                Direction = 315,
-                ShadowDepth = 1.8,
-                BlurRadius = 4,
-                Opacity = 0.45
-            };
-
-            ballShadow.Freeze();
-
-            var visual = new Ellipse
-            {
-                Width = ball.Radius * 2,
-                Height = ball.Radius * 2,
-
-                Fill = CreateBallBrush(!isCueBall),
-
-                Stroke = isCueBall
-                    ? new SolidColorBrush(Color.FromRgb(65, 10, 15))
-                    : new SolidColorBrush(Color.FromRgb(110, 115, 115)),
-
-                StrokeThickness = 0.7,
-                Effect = ballShadow
-            };
-
-            _ballVisuals.Add(ball, visual);
-            WorldCanvas.Children.Add(visual);
-
-            return visual;
-        }
-
 
         //0 — кий начал двигаться к битку
         //0.5 — прошёл половину расстояния
@@ -645,109 +289,18 @@ namespace billiards_wpf_
                 )
             );
         }
-        private void CreateCueVisual()
-        {
-            _cueVisual = new Canvas
-            {
-                Width = CueLength,
-                Height = CueHeight,
-                IsHitTestVisible = false,
-                Visibility = Visibility.Collapsed
-            };
-
-            //деревянная часть кия
-            var shaft = new Polygon
-            {
-                Points = new PointCollection
-                {
-                    new Point(0, 1),
-                    new Point(CueLength - 8, 4),
-                    new Point(CueLength - 8, 8),
-                    new Point(0, 11)
-                },
-
-                Fill = new LinearGradientBrush(
-                    Color.FromRgb(235, 210, 165),
-                    Color.FromRgb(145, 105, 55),
-                    90)
-            };
-
-            //тёмная рукоять
-            var handle = new Polygon
-            {
-                Points = new PointCollection
-                {
-                    new Point(0, 1),
-                    new Point(80, 2),
-                    new Point(80, 10),
-                    new Point(0, 11)
-                },
-
-                Fill = Brushes.SaddleBrown
-            };
-
-            //наконечник
-            var ferrule = new Rectangle
-            {
-                Width = 6,
-                Height = 4,
-                Fill = Brushes.Ivory
-            };
-
-            Canvas.SetLeft(ferrule, CueLength - 8);
-            Canvas.SetTop(ferrule, 4);
-
-            //наклейка
-            var tip = new Rectangle
-            {
-                Width = 2,
-                Height = 4,
-                Fill = Brushes.SteelBlue
-            };
-
-            Canvas.SetLeft(tip, CueLength - 2);
-            Canvas.SetTop(tip, 4);
-
-            _cueVisual.Children.Add(shaft);
-            _cueVisual.Children.Add(handle);
-            _cueVisual.Children.Add(ferrule);
-            _cueVisual.Children.Add(tip);
-
-            _cueRotation = new RotateTransform(0, CueLength, CueHeight / 2);
-
-            _cueVisual.RenderTransform = _cueRotation;
-
-            WorldCanvas.Children.Add(_cueVisual);
-        }
 
         private void UpdateCueVisual()
         {
-            if (_cueVisual == null)
-                return;
-
-            if (!_simulation.AreAllBallsStopped())
+            if (!_simulation.AreAllBallsStopped() || _simulation.IsGameOver)
             {
-                _cueVisual.Visibility = Visibility.Collapsed;
+                _cueRenderer.Hide();
                 return;
             }
 
             CustomVector2 direction = (_isCharging || _isStriking)
                 ? _shotDirection
                 : _aimDirection;
-
-            if (direction.LengthSquared() < 0.00000001f)
-            {
-                _cueVisual.Visibility = Visibility.Collapsed;
-                return;
-            }
-
-            direction = direction.Normalized();
-
-            var ball = _simulation.CueBall;
-
-            float pullback = _isCharging
-                ? (_shotPower / MaxShotPower) * MaxCuePullback
-                : 0f;
 
             float gap = CueGap;
 
@@ -757,150 +310,12 @@ namespace billiards_wpf_
             }
             else if (_isStriking)
             {
-                float progress = GetStrikeProgress(
-                    _stopwatch.Elapsed.TotalSeconds);
+                float progress = GetStrikeProgress(_stopwatch.Elapsed.TotalSeconds);
 
                 gap = _strikeStartGap * (1f - progress);
             }
 
-            float distance = ball.Radius + gap;
-
-            CustomVector2 tipPosition =
-                ball.Position - direction * distance;
-
-            double angle = Math.Atan2(direction.Y, direction.X)
-                           * 180.0 / Math.PI;
-
-            Canvas.SetLeft(_cueVisual, tipPosition.X - CueLength);
-            Canvas.SetTop(_cueVisual, tipPosition.Y - CueHeight / 2);
-
-            _cueRotation.Angle = angle;
-
-            _cueVisual.Visibility = Visibility.Visible;
-        }
-
-        private void UpdateAimLine()
-        {
-
-            if (_aimLine == null || _bounceLine == null || _ghostBall == null)
-            {
-                return;
-            }
-
-            _aimLine.Stroke = Brushes.White;
-            _bounceLine.Stroke = Brushes.Yellow;
-
-            if (_isCharging || !_simulation.AreAllBallsStopped() || !_ballVisuals.ContainsKey(_simulation.CueBall) ||
-                _aimDirection.LengthSquared() < 0.00000001f)
-            {
-                HideAimVisuals();
-                return;
-            }
-
-            _ghostBall.Visibility = Visibility.Collapsed;
-            _bounceLine.Visibility = Visibility.Collapsed;
-
-            float aimLength = 150f;
-
-            if (Trajectory.SelectedIndex == 1 || Trajectory.SelectedIndex == 2)
-            {
-                aimLength = 400f;
-            }
-
-            if (Trajectory.SelectedIndex == 2)
-            {
-                CustomVector2 origin = _simulation.CueBall.Position;
-
-                bool ballFound = TrajectoryPredictor.TryFindFirstBallCollision(
-                    origin,
-                    _aimDirection,
-                    aimLength,
-                    _simulation.Balls,
-                    _simulation.CueBall,
-                    out CustomVector2 firstBallHitPoint,
-                    out Ball firstHitBall
-                );
-
-                bool wallFound = TrajectoryPredictor.TryFindWallIntersection(
-                    origin,
-                    _aimDirection,
-                    _simulation.CueBall.Radius,
-                    _simulation.Lines,
-                    out CustomVector2 wallHitPoint,
-                    out CustomVector2 hitNormal
-                );
-
-                float distanceToBall = ballFound
-                    ? (firstBallHitPoint - origin).Length()
-                    : float.MaxValue;
-
-                float distanceToWall = wallFound
-                    ? (wallHitPoint - origin).Length()
-                    : float.MaxValue;
-
-                //ситуация 1: шар находится ближе борта
-                if (ballFound && distanceToBall <= distanceToWall)
-                {
-                    DrawAimSegment(_aimLine, origin, firstBallHitPoint);
-
-                    ShowGhostBall(firstBallHitPoint);
-
-                    _bounceLine.Visibility = Visibility.Collapsed;
-
-                    return;
-                }
-
-                //борт находится ближе шара
-                if (wallFound && distanceToWall < aimLength)
-                {
-                    CustomVector2 reflectedDirection =
-                        TrajectoryPredictor.Reflect(_aimDirection, hitNormal);
-
-                    float remainingLength = aimLength - distanceToWall;
-
-                    CustomVector2 bounceEndPoint =
-                        wallHitPoint + reflectedDirection * remainingLength;
-
-                    bool bounceBallFound = TrajectoryPredictor.TryFindFirstBallCollision(
-                        wallHitPoint,
-                        reflectedDirection,
-                        remainingLength,
-                        _simulation.Balls,
-                        _simulation.CueBall,
-                        out CustomVector2 bounceBallHitPoint,
-                        out Ball bounceHitBall);
-
-                    if (bounceBallFound)
-                    {
-                        bounceEndPoint = bounceBallHitPoint;
-
-                        ShowGhostBall(bounceBallHitPoint);
-                    }
-
-                    DrawAimSegment(_aimLine, origin, wallHitPoint);
-                    DrawAimSegment(_bounceLine, wallHitPoint, bounceEndPoint);
-
-                    return;
-                }
-            }
-
-            CustomVector2 endPoint = _simulation.CueBall.Position + _aimDirection * aimLength;
-
-            if (TrajectoryPredictor.TryFindFirstBallCollision(
-                _simulation.CueBall.Position,
-                _aimDirection,
-                aimLength,
-                _simulation.Balls,
-                _simulation.CueBall,
-                out CustomVector2 ballHitPoint,
-                out Ball hitBall))
-            {
-                endPoint = ballHitPoint;
-
-                ShowGhostBall(ballHitPoint);
-            }
-
-            DrawAimSegment(_aimLine, _simulation.CueBall.Position, endPoint);
+            _cueRenderer.Update(_simulation.CueBall, direction, gap);
         }
 
         private void WorldCanvas_MouseMove(object sender, MouseEventArgs e)
@@ -931,7 +346,7 @@ namespace billiards_wpf_
 
         private void WorldCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (_isCharging || _isStriking)
+            if (_isCharging || _isStriking || _simulation.IsGameOver)
             {
                 return;
             }
@@ -941,7 +356,7 @@ namespace billiards_wpf_
                 return;
             }
 
-            if (!_ballVisuals.ContainsKey(_simulation.CueBall))
+            if (!_ballRenderer.Contains(_simulation.CueBall))
             {
                 return;
             }
@@ -983,18 +398,19 @@ namespace billiards_wpf_
                 WorldCanvas.ReleaseMouseCapture();
             }
 
-            _isCharging = false;
+            BeginStrike(_shotDirection, _shotPower);
 
-            _simulation.SaveBeforeShot();
+        }
 
-            _isStriking = true;
-            _strikeStartTime = _stopwatch.Elapsed.TotalSeconds;
+        //обновление информации о партии
+        private void UpdateGameStatus()
+        {
+            PocketedBallsText.Text =
+                $"Забито шаров: {_simulation.PocketedBalls} / {_simulation.TotalObjectBalls}";
 
-            _strikeStartGap = CueGap +
-                (_shotPower / MaxShotPower) * MaxCuePullback;
-
-            ShotPowerBar.Value = 0;
-
+            GameOverText.Visibility = _simulation.IsGameOver
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         private void Trajectory_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1024,7 +440,6 @@ namespace billiards_wpf_
             {
                 ShotPowerBar.Foreground = Brushes.Red;
             }
-
         }
 
         private void OnRendering(object sender, EventArgs e)
@@ -1067,6 +482,8 @@ namespace billiards_wpf_
 
                 _simulation.CueBall.Velocity =
                     _shotDirection * _shotPower;
+
+                StartEnergyRecording();
             }
 
             float deltaTime = (float)Math.Min(
@@ -1075,14 +492,19 @@ namespace billiards_wpf_
             );
             _previousFrameTime = now;
 
-            _physicsAccumulator += deltaTime;
-
-            while (_physicsAccumulator >= FixedPhysicsDeltaTime)
+            if (!_isPaused)
             {
-                _simulation.Update(FixedPhysicsDeltaTime);
-                _physicsAccumulator -= FixedPhysicsDeltaTime;
+                float timeScale = (float)TimeScaleSlider.Value;
 
-                _upsUpdateCount++;
+                //замедление/ускорение
+                _physicsAccumulator += deltaTime * timeScale;
+
+                while (_physicsAccumulator >= FixedPhysicsDeltaTime)
+                {
+                    AdvancePhysicsStep();
+
+                    _physicsAccumulator -= FixedPhysicsDeltaTime;
+                }
             }
 
             if (!_simulation.AreAllBallsStopped())
@@ -1092,49 +514,18 @@ namespace billiards_wpf_
 
             UpdateBallVisuals();
             UpdateCueVisual();
-        }
-
-        private void UpdateBallVisuals()
-        {
-            var activeBalls = new HashSet<Ball>(_simulation.Balls);
-
-            foreach (var ball in _simulation.Balls)
-            {
-                if (!_ballVisuals.TryGetValue(ball, out var visual))
-                {
-                    visual = CreateBallVisual(ball);
-                }
-
-                Canvas.SetLeft(visual, ball.Position.X - ball.Radius);
-                Canvas.SetTop(visual, ball.Position.Y - ball.Radius);
-            }
-
-            var ballsToRemove = new List<Ball>();
-
-            foreach (var ball in _ballVisuals.Keys)
-            {
-                if (!activeBalls.Contains(ball))
-                {
-                    ballsToRemove.Add(ball);
-                }
-            }
-
-            foreach (var ball in ballsToRemove)
-            {
-                if (!_ballVisuals.TryGetValue(ball, out var visual))
-                {
-                    visual = CreateBallVisual(ball);
-                }
-
-                WorldCanvas.Children.Remove(visual);
-
-                _ballVisuals.Remove(ball);
-            }
+            UpdateGameStatus();
+            UpdateResearchValues();
+            _confettiRenderer.Update(deltaTime);
         }
 
         //сбрасывает состояние управления после восстановления
         private void RefreshAfterRestore()
         {
+            _experimentRecorder.Reset();
+
+            RedrawEnergyGraph();
+
             _isCharging = false;
             _isStriking = false;
             _shotPower = 0;
@@ -1146,6 +537,8 @@ namespace billiards_wpf_
 
             _physicsAccumulator = 0;
             _previousFrameTime = _stopwatch.Elapsed.TotalSeconds;
+
+            _confettiRenderer.Clear();
 
             HideAimVisuals();
 
@@ -1170,10 +563,182 @@ namespace billiards_wpf_
             }
         }
 
+        private void StartEnergyRecording()
+        {
+            _experimentRecorder.Start(_shotPower, _shotDirection);
+
+            RedrawEnergyGraph();
+        }
+        private void BeginStrike(CustomVector2 direction, float power)
+        {
+            _shotDirection = direction.Normalized();
+            _aimDirection = _shotDirection;
+            _shotPower = power;
+
+            _isCharging = false;
+
+            _simulation.SaveBeforeShot();
+
+            _isStriking = true;
+            _strikeStartTime = _stopwatch.Elapsed.TotalSeconds;
+
+            _strikeStartGap = CueGap +
+                (_shotPower / MaxShotPower) * MaxCuePullback;
+
+            ShotPowerBar.Value = 0;
+
+            HideAimVisuals();
+        }
+
+        private void ExperimentShotButton_Click(object sender, RoutedEventArgs e)
+        {
+            ExperimentStatusText.Text = "";
+
+            if (_simulation.IsGameOver)
+            {
+                ExperimentStatusText.Text = "Партия завершена.";
+                return;
+            }
+
+            if (_isCharging || _isStriking || !_simulation.AreAllBallsStopped())
+            {
+                ExperimentStatusText.Text = "Дождитесь остановки шаров.";
+                return;
+            }
+
+            bool speedValid = float.TryParse(
+                ExperimentSpeedTextBox.Text.Replace(',', '.'),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out float speed);
+
+            if (!speedValid || !(speed > 0 && speed <= MaxShotPower))
+            {
+                ExperimentStatusText.Text = $"Скорость должна быть больше 0 и не выше {MaxShotPower}.";
+                return;
+            }
+
+            bool angleValid = double.TryParse(
+                ExperimentAngleTextBox.Text.Replace(',', '.'),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double angle);
+
+            if (!angleValid || !(angle >= 0 && angle <= 360))
+            {
+                ExperimentStatusText.Text = "Угол должен быть от 0 до 360 градусов.";
+                return;
+            }
+
+            double radians = angle * Math.PI / 180.0;
+
+            var direction = new CustomVector2((float)Math.Cos(radians), -(float)Math.Sin(radians));
+
+            BeginStrike(direction, speed);
+        }
+
+        private void EnergyChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            RedrawEnergyGraph();
+        }
+
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             CompositionTarget.Rendering -= OnRendering;
+
+            _simulation.ObjectBallPocketed -= _confettiRenderer.Emit;
+
+            _confettiRenderer.Clear();
+
             _stopwatch.Stop();
+        }
+
+        private void SaveExperimentButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_experimentRecorder.Samples.Count < 2)
+            {
+                EnergySaveStatus.Text = "Недостаточно данных для сохранения.";
+
+                return;
+            }
+
+            int index = _savedExperiments.Count;
+
+            var experiment = _experimentRecorder.CreateSnapshot(index + 1);
+
+            _savedExperiments.Add(experiment);
+            _energyGraphRenderer.AddExperiment(experiment, index);
+
+            EnergySaveStatus.Text = $"Эксперимент №{index + 1} сохранён.";
+
+            RedrawEnergyGraph();
+        }
+
+        private void ClearExperimentsButton_Click(object sender, RoutedEventArgs e)
+        {
+            _energyGraphRenderer.ClearExperiments();
+
+            _savedExperiments.Clear();
+
+            EnergySaveStatus.Text = "";
+
+            RedrawEnergyGraph();
+        }
+
+        private void ExportExperimentsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_savedExperiments.Count == 0)
+            {
+                EnergySaveStatus.Text ="Нет сохранённых экспериментов.";
+
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Filter = "CSV-файл (*.csv)|*.csv",
+                FileName = "experiments.csv",
+                DefaultExt = ".csv",
+                AddExtension = true
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                CsvExporter.Export(dialog.FileName, _savedExperiments);
+
+                EnergySaveStatus.Text = "Эксперименты успешно экспортированы.";
+            }
+            catch (IOException ex)
+            {
+                EnergySaveStatus.Text = ex.Message;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                EnergySaveStatus.Text = ex.Message;
+            }
+        }
+
+        private void UpdateResearchValues()
+        {
+            KineticEnergyText.Text = $"{_simulation.TotalKineticEnergy:F2}";
+
+            CustomVector2 momentum = _simulation.TotalMomentum;
+
+            MomentumXText.Text = $"Px: {momentum.X:F2}";
+            MomentumYText.Text = $"Py: {momentum.Y:F2}";
+
+            MomentumMagnitudeText.Text = $"|P|: {momentum.Length():F2}";
+
+            BallCollisionsText.Text = $"Шар — шар: {_experimentRecorder.TotalBallCollisions}";
+            WallCollisionsText.Text = $"Шар — борт: {_experimentRecorder.TotalWallCollisions}";
+        }
+
+        private void CollisionPrediction_Changed(object sender, RoutedEventArgs e)
+        {
+            UpdateAimLine();
         }
     }
 }
