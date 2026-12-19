@@ -14,7 +14,24 @@ namespace Ball2D
         public BilliardTable billiardTable = new BilliardTable();
         private bool _cueBallPendingReset = false;
         public bool IsCueBallPendingReset => _cueBallPendingReset;
-        public Ball CueBall { get; private set; }
+
+        //событие попадания в лузу
+        public event Action<CustomVector2> ObjectBallPocketed;
+
+        public Ball CueBall { 
+            get; 
+            private set; 
+        }
+
+        public int BallCollisionsThisStep { 
+            get; 
+            private set; 
+        }
+
+        public int WallCollisionsThisStep { 
+            get;
+            private set; 
+        }
 
         int WorldWidth = 800;
         int WorldHeight = 500;
@@ -40,6 +57,7 @@ namespace Ball2D
         public Simulation()
         {
             Initialize();
+            TotalObjectBalls = RemainingObjectBalls;
             _initialState = CaptureState();
         }
         private void Initialize()
@@ -115,6 +133,29 @@ namespace Ball2D
                 new CustomVector2(table.Right, table.Top + gap))
             );
         }
+
+        //подсчёт шаров
+        public int TotalObjectBalls { get; private set; }
+
+        public int RemainingObjectBalls
+        {
+            get
+            {
+                int count = 0;
+
+                foreach (var ball in _balls)
+                {
+                    if (ball != CueBall)
+                        count++;
+                }
+
+                return count;
+            }
+        }
+
+        public int PocketedBalls => TotalObjectBalls - RemainingObjectBalls;
+
+        public bool IsGameOver => RemainingObjectBalls == 0 && AreAllBallsStopped();
 
         public bool AreAllBallsStopped()
         {
@@ -195,14 +236,48 @@ namespace Ball2D
             _shotHistory.Clear();
         }
 
+        public double TotalKineticEnergy
+        {
+            get
+            {
+                double energy = 0;
+
+                foreach (var ball in _balls)
+                {
+                    energy += 0.5 * ball.mass *
+                        ball.Velocity.LengthSquared();
+                }
+
+                return energy;
+            }
+        }
+
+        public CustomVector2 TotalMomentum
+        {
+            get
+            {
+                CustomVector2 momentum = CustomVector2.Zero;
+
+                foreach (var ball in _balls)
+                {
+                    momentum += ball.Velocity * ball.mass;
+                }
+
+                return momentum;
+            }
+        }
+
         public void Update(float deltaTime)
         {
+
+            BallCollisionsThisStep = 0;
+            WallCollisionsThisStep = 0;
+
             List<Ball> ballsInPocket = new List<Ball>();
 
             foreach (var ball in _balls)
             {
                 ball.Update(deltaTime, Settings.Friction);
-                //Physics.ResolveScreenBounds(ball, WorldWidth, WorldHeight);
 
                 if (billiardTable.IsBallPocketed(ball))
                 {
@@ -213,6 +288,7 @@ namespace Ball2D
                     else
                     {
                         ballsInPocket.Add(ball);
+                        ObjectBallPocketed?.Invoke(ball.Position);
                     }
 
                     continue;
@@ -220,7 +296,10 @@ namespace Ball2D
 
                 foreach (var line in _lines)
                 {
-                    Physics.ResolveStickCollision(ball, line, Settings.WallRestitution);
+                    if (Physics.ResolveStickCollision(ball, line, Settings.WallRestitution))
+                    {
+                        WallCollisionsThisStep++;
+                    }
                 }
             }
 
@@ -233,7 +312,10 @@ namespace Ball2D
             {
                 for (int j = i + 1; j < _balls.Count; j++)
                 {
-                    Physics.ResolveBallCollision(_balls[i], _balls[j], Settings.BallRestitution);
+                    if (Physics.ResolveBallCollision(_balls[i], _balls[j], Settings.BallRestitution))
+                    {
+                        BallCollisionsThisStep++;
+                    }
                 }
             }
         }

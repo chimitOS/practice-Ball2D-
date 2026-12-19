@@ -6,8 +6,8 @@
         Height="592"
         MinWidth="600"
         MinHeight="400"
-        MaxWidth="2400"
-        MaxHeight="1180"
+        MaxWidth="2500"
+        MaxHeight="1200"
         WindowStartupLocation="CenterScreen"
         StateChanged="MainWindow_StateChanged"
         SizeToContent="Manual"
@@ -22,7 +22,7 @@
         </Grid.ColumnDefinitions>
 
         <Viewbox Grid.Column="0"
-                 Stretch="Uniform">
+                 Stretch="Fill">
 
             <Canvas Grid.Column = "0"
                     x:Name="WorldCanvas"
@@ -63,134 +63,377 @@
 
             <StackPanel Margin="10">
 
-                <GroupBox Header="Производительность">
-                    <StackPanel>
-
-                        <TextBlock x:Name="FpsTextBlock"
-                           Text="Rendering/s: 0"
-                           Foreground="Green"
-                           FontWeight="SemiBold"
-                           Margin="0,4"/>
-
-                        <TextBlock x:Name="UpsTextBlock"
-                           Text="Physics UPS: 0"
-                           Foreground="SteelBlue"
-                           FontWeight="SemiBold"
-                           Margin="0,4"/>
-
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Управление партией">
-                    <StackPanel>
-                        <Button Content="Новая партия"
-                                Height="30"
-                                Margin="0,5"
-                                Click="RestartButton_Click"/>
-
-                        <Button Content="Шаг назад"
-                                Height="30"
-                                Margin="0,5"
-                                Click="UndoButton_Click"/>
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Удар и прицеливание">
-                    <StackPanel>
-
-                        <TextBlock Text="Режим траектории"/>
-
-                        <ComboBox x:Name="Trajectory"
-                          SelectedIndex="0"
-                          SelectionChanged="Trajectory_SelectionChanged"
-                          Margin="0,5,0,14">
-                            <ComboBoxItem Content="Обычная"/>
-                            <ComboBoxItem Content="Удлинённая"/>
-                            <ComboBoxItem Content="С отскоком"/>
-                        </ComboBox>
-
-                        <TextBlock Text="Сила удара"/>
-
-                        <ProgressBar x:Name="ShotPowerBar"
-                             Minimum="0"
-                             Maximum="1000"
-                             Height="14"
-                             Margin="0,7,0,8"/>
-
-                        <TextBlock Text="Удерживай ЛКМ для накопления силы"
-                           TextWrapping="Wrap"
-                           Foreground="Gray"
-                           FontSize="11"/>
-
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Поверхность стола">
-                    <StackPanel>
-
-                        <TextBlock Text="Материал поверхности"/>
-
-                        <ComboBox x:Name="SurfaceMaterialComboBox"
-                          SelectedIndex="0"
-                          Margin="0,5,0,14">
-                            <ComboBoxItem Content="Сукно"/>
-                            <ComboBoxItem Content="Лёд"/>
-                            <ComboBoxItem Content="Песок"/>
-                        </ComboBox>
-
-                        <TextBlock Text="Трение поверхности"/>
-
-                        <Slider x:Name="FrictionSlider"
-                        Minimum="0"
-                        Maximum="250"/>
-
-                        <TextBlock Text="{Binding ElementName=FrictionSlider,
-                                          Path=Value,
-                                          StringFormat=F0}"
-                           Foreground="Gray"
-                           HorizontalAlignment="Right"
-                           Margin="0,4,0,0"/>
-
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Физика столкновений">
-                    <StackPanel>
-
-                        <TextBlock Text="Коэффициент упругости шаров"
-                           TextWrapping="Wrap"/>
-
-                        <Slider x:Name="BallRestitutionSlider"
-                        Minimum="0"
-                        Maximum="1"
-                        TickFrequency="0.01"/>
-
-                        <TextBlock Text="{Binding ElementName=BallRestitutionSlider,
-                                          Path=Value,
-                                          StringFormat=F2}"
-                           Foreground="Gray"
-                           HorizontalAlignment="Right"
-                           Margin="0,4,0,14"/>
-
-                        <TextBlock Text="Коэффициент упругости бортов"
-                           TextWrapping="Wrap"/>
-
-                        <Slider x:Name="WallRestitutionSlider"
-                        Minimum="0"
-                        Maximum="1"
-                        TickFrequency="0.01"/>
-
-                        <TextBlock Text="{Binding ElementName=WallRestitutionSlider,
-                                          Path=Value,
-                                          StringFormat=F2}"
-                           Foreground="Gray"
-                           HorizontalAlignment="Right"
-                           Margin="0,4,0,0"/>
-
-                    </StackPanel>
-                </GroupBox>
-
             </StackPanel>
         </ScrollViewer>
+
+        <Grid Grid.Column="1"
+              Background="#F5F7FA">
+
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <GroupBox Grid.Row="0"
+                      Header="Производительность"
+                      Margin="8">
+
+                <StackPanel>
+                    <TextBlock x:Name="FpsTextBlock"
+                               Text="Rendering/s: 0"
+                               Foreground="Green"
+                               FontWeight="SemiBold"
+                               Margin="0,4"/>
+
+                    <TextBlock x:Name="UpsTextBlock"
+                               Text="Physics UPS: 0"
+                               Foreground="SteelBlue"
+                               FontWeight="SemiBold"
+                               Margin="0,4"/>
+                </StackPanel>
+            </GroupBox>
+
+            <TabControl Grid.Row="1"
+                        Margin="5"
+                        SelectedIndex="0">
+                
+                <TabItem Header="Игра">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+
+                        <StackPanel Margin="8">
+                            <GroupBox Header="Управление партией">
+                                <StackPanel>
+
+                                    <TextBlock x:Name="PocketedBallsText"
+                                               Text="Забито шаров: 0 / 15"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,5,0,10"/>
+
+                                    <TextBlock x:Name="GameOverText"
+                                               Text="Партия завершена!"
+                                               Foreground="Green"
+                                               FontWeight="Bold"
+                                               FontSize="14"
+                                               HorizontalAlignment="Center"
+                                               Visibility="Collapsed"
+                                               Margin="0,0,0,10"/>
+
+                                    <Button Content="Новая партия"
+                                            Height="30"
+                                            Margin="0,5"
+                                            Click="RestartButton_Click"/>
+
+                                    <Button Content="Шаг назад"
+                                            Height="30"
+                                            Margin="0,5"
+                                            Click="UndoButton_Click"/>
+
+                                    <CheckBox x:Name="ShowVelocityVectors"
+                                              Content="Векторы скоростей"
+                                              Margin="0,10,0,5"/>
+
+                                    <CheckBox x:Name="ShowVelocityValues"
+                                              Content="Значения скоростей"
+                                              Margin="0,5"/>
+
+                                    <TextBlock Text="Кинетическая энергия системы"
+                                               TextWrapping="Wrap"
+                                               Margin="0,10,0,5"/>
+
+                                    <TextBlock x:Name="KineticEnergyText"
+                                               Text="0,00"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Right"
+                                               Foreground="SteelBlue"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="Удар и прицеливание">
+                                <StackPanel>
+
+                                    <TextBlock Text="Режим траектории"/>
+
+                                    <ComboBox x:Name="Trajectory"
+                                              SelectedIndex="0"
+                                              SelectionChanged="Trajectory_SelectionChanged"
+                                              Margin="0,5,0,14">
+
+                                        <ComboBoxItem Content="Обычная"/>
+                                        <ComboBoxItem Content="Удлинённая"/>
+                                        <ComboBoxItem Content="С отскоком"/>
+                                        <ComboBoxItem Content="Без траектории"/>
+
+                                        <CheckBox x:Name="ShowCollisionPrediction"
+                                                  Content="Прогноз соударения"
+                                                  Margin="0,10,0,5"
+                                                  Checked="CollisionPrediction_Changed"
+                                                  Unchecked="CollisionPrediction_Changed"/>
+                                    </ComboBox>
+
+                                    <TextBlock Text="Сила удара"/>
+
+                                    <ProgressBar x:Name="ShotPowerBar"
+                                                 Minimum="0"
+                                                 Maximum="1000"
+                                                 Height="14"
+                                                 Margin="0,7,0,8"/>
+
+                                    <TextBlock Text="Удерживай ЛКМ для накопления силы"
+                                               TextWrapping="Wrap"
+                                               Foreground="Gray"
+                                               FontSize="11"/>
+                                </StackPanel>
+                            </GroupBox>
+                            
+                        </StackPanel>
+                        
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="Физика">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+
+                        <StackPanel Margin="8">
+
+                            <GroupBox Header="Поверхность стола">
+                                <StackPanel>
+
+                                    <TextBlock Text="Материал поверхности"/>
+
+                                    <ComboBox x:Name="SurfaceMaterialComboBox"
+                                              SelectedIndex="0"
+                                              Margin="0,5,0,14">
+                                        <ComboBoxItem Content="Сукно"/>
+                                        <ComboBoxItem Content="Лёд"/>
+                                        <ComboBoxItem Content="Песок"/>
+                                    </ComboBox>
+
+                                    <TextBlock Text="Трение поверхности"/>
+
+                                    <Slider x:Name="FrictionSlider"
+                                            Minimum="0"
+                                            Maximum="250"/>
+
+                                    <TextBlock Text="{Binding ElementName=FrictionSlider,Path=Value, StringFormat=F0}"
+                                               Foreground="Gray"
+                                               HorizontalAlignment="Right"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="Физика столкновений">
+                                <StackPanel>
+
+                                    <TextBlock Text="Коэффициент упругости шаров"
+                                               TextWrapping="Wrap"/>
+
+                                    <Slider x:Name="BallRestitutionSlider"
+                                            Minimum="0"
+                                            Maximum="1"
+                                            TickFrequency="0.01"/>
+
+                                    <TextBlock Text="{Binding ElementName=BallRestitutionSlider, Path=Value, StringFormat=F2}"
+                                               Foreground="Gray"
+                                               HorizontalAlignment="Right"
+                                               Margin="0,4,0,14"/>
+
+                                    <TextBlock Text="Коэффициент упругости бортов"
+                                               TextWrapping="Wrap"/>
+
+                                    <Slider x:Name="WallRestitutionSlider"
+                                            Minimum="0"
+                                            Maximum="1"
+                                            TickFrequency="0.01"/>
+
+                                    <TextBlock Text="{Binding ElementName=WallRestitutionSlider, Path=Value, StringFormat=F2}"
+                                               Foreground="Gray"
+                                               HorizontalAlignment="Right"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="Исследование">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+
+                        <StackPanel Margin="8">
+
+                            <GroupBox Header="Исследовательский режим">
+                                <StackPanel>
+
+                                    <Button x:Name="PauseButton"
+                                            Content="Пауза"
+                                            Height="30"
+                                            Margin="0,5"
+                                            Click="PauseButton_Click"/>
+
+                                    <Button x:Name="StepButton"
+                                            Content="Один шаг"
+                                            Height="30"
+                                            Margin="0,5"
+                                            IsEnabled="False"
+                                            Click="StepButton_Click"/>
+
+                                    <TextBlock Text="Масштаб времени (×)"
+                                               Margin="0,10,0,0"/>
+
+                                    <Slider x:Name="TimeScaleSlider"
+                                            Minimum="0.1"
+                                            Maximum="2.0"
+                                            Value="1.0"
+                                            TickFrequency="0.1"
+                                            IsSnapToTickEnabled="True"/>
+
+                                    <TextBlock
+                                        Text="{Binding ElementName=TimeScaleSlider, Path=Value, StringFormat=F1}"
+                                        HorizontalAlignment="Right"/>
+
+                                    <TextBlock Text="Суммарный импульс системы"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Margin="0,10,0,5"/>
+
+                                    <TextBlock x:Name="MomentumXText"
+                                               Text="Px: 0,00"/>
+
+                                    <TextBlock x:Name="MomentumYText"
+                                               Text="Py: 0,00"/>
+
+                                    <TextBlock x:Name="MomentumMagnitudeText"
+                                               Text="|P|: 0,00"
+                                               Foreground="SteelBlue"
+                                               FontWeight="SemiBold"/>
+
+                                    <TextBlock Text="Столкновения за эксперимент"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               Margin="0,10,0,5"/>
+
+                                    <TextBlock x:Name="BallCollisionsText"
+                                               Text="Шар — шар: 0"/>
+
+                                    <TextBlock x:Name="WallCollisionsText"
+                                               Text="Шар — борт: 0"/>
+
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="Экспериментальный удар">
+                                <StackPanel>
+
+                                    <TextBlock Text="Начальная скорость, пикс./с"/>
+
+                                    <TextBox x:Name="ExperimentSpeedTextBox"
+                                             Text="500"
+                                             Height="25"
+                                             Margin="0,5,0,10"/>
+
+                                    <TextBlock Text="Угол удара, градусы"/>
+
+                                    <TextBox x:Name="ExperimentAngleTextBox"
+                                             Text="0"
+                                             Height="25"
+                                             Margin="0,5,0,10"/>
+
+                                    <Button Content="Выполнить удар"
+                                            Height="30"
+                                            Click="ExperimentShotButton_Click"/>
+
+                                    <TextBlock x:Name="ExperimentStatusText"
+                                               Foreground="Firebrick"
+                                               TextWrapping="Wrap"
+                                               FontSize="11"
+                                               Margin="0,5"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="График кинетической энергии">
+                                <StackPanel>
+
+                                    <TextBlock Text="E, усл. ед."
+                                               Margin="0,0,0,5"/>
+
+                                    <Canvas x:Name="EnergyChartCanvas"
+                                            Height="190"
+                                            Background="White"
+                                            ClipToBounds="True"
+                                            SizeChanged="EnergyChartCanvas_SizeChanged">
+
+                                        <Canvas x:Name="EnergyGridCanvas"
+                                                IsHitTestVisible="False"
+                                                Panel.ZIndex="-1"/>
+
+                                        <Line x:Name="EnergyAxisX"
+                                              Stroke="Gray"
+                                              StrokeThickness="1"/>
+
+                                        <Line x:Name="EnergyAxisY"
+                                              Stroke="Gray"
+                                              StrokeThickness="1"/>
+
+                                        <Polyline x:Name="EnergyCurve"
+                                                  Stroke="SteelBlue"
+                                                  StrokeThickness="1.5"/>
+
+                                        <Path x:Name="BallCollisionMarkers"
+                                              Fill="DarkOrange"
+                                              IsHitTestVisible="False"
+                                              Panel.ZIndex="10"/>
+
+                                        <Path x:Name="WallCollisionMarkers"
+                                              Stroke="DarkViolet"
+                                              StrokeThickness="1.5"
+                                              IsHitTestVisible="False"
+                                              Panel.ZIndex="11"/>
+                                    </Canvas>
+
+                                    <TextBlock Text="t, с"
+                                               HorizontalAlignment="Right"/>
+
+                                    <TextBlock x:Name="EnergyGraphScaleText"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"/>
+
+                                    <Button Content="Сохранить эксперимент"
+                                            Height="30"
+                                            Margin="0,5"
+                                            Click="SaveExperimentButton_Click"/>
+
+                                    <Button Content="Очистить сохранённые"
+                                            Height="30"
+                                            Margin="0,5"
+                                            Click="ClearExperimentsButton_Click"/>
+
+                                    <TextBlock Text="Текущий эксперимент"
+                                               Foreground="SteelBlue"
+                                               FontSize="11"/>
+
+                                    <StackPanel x:Name="EnergyLegendPanel"/>
+
+                                    <TextBlock x:Name="EnergySaveStatus"
+                                               TextWrapping="Wrap"
+                                               FontSize="11"/>
+
+                                    <Button Content="Экспорт экспериментов (CSV)"
+                                            Height="30"
+                                            Margin="0,5"
+                                            Click="ExportExperimentsButton_Click"/>
+                                </StackPanel>
+                            </GroupBox>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+            </TabControl>
+        </Grid>
     </Grid>
 </Window>

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.IO;
 
 namespace Ball2D
 {
@@ -36,14 +35,15 @@ namespace Ball2D
                 ball.Velocity.Y = -ball.Velocity.Y;
             }
         }
-        public static void ResolveBallCollision(Ball b1, Ball b2, float restitution)
+        public static bool ResolveBallCollision(Ball b1, Ball b2, float restitution)
         {
             CustomVector2 delta = b2.Position - b1.Position; //вектор смещения между центрами
+            
             float distance = delta.Length();                 //длина вектора в пикселях
             float minDistance = b1.Radius + b2.Radius;
 
             if (distance > minDistance)
-                return;
+                return false;
 
             const float epsilon = 0.000001f;
 
@@ -84,17 +84,21 @@ namespace Ball2D
 
             //скорость сближения
             float velAlongNormal = CustomVector2.Dot(relativeVelocity, normal);
-
+            
             if (velAlongNormal < 0)
             {
                 float impulseMagnitude = -(1 + restitution) * velAlongNormal / (1 / b1.mass + 1 / b2.mass);
 
                 b1.Velocity -= normal * (impulseMagnitude / b1.mass);
                 b2.Velocity += normal * (impulseMagnitude / b2.mass);
+
+                return true;
             }
+
+            return false;
         }
 
-        public static void ResolveStickCollision(Ball ball, Line line, float restitution)
+        public static bool ResolveStickCollision(Ball ball, Line line, float restitution)
         {
             CustomVector2 ab = line.End - line.Start;       //вектор стенки
             CustomVector2 ap = ball.Position - line.Start;  //вектор от центра шара до начала стенки
@@ -102,7 +106,7 @@ namespace Ball2D
             float abLenSq = ab.LengthSquared();
 
             if (abLenSq < 0.000000000001f)
-                return;
+                return false;
 
             float t = CustomVector2.Dot(ap, ab) / abLenSq;
             if (t < 0.0f) t = 0.0f;
@@ -114,7 +118,7 @@ namespace Ball2D
             float distance = delta.Length();
 
             if (distance >= ball.Radius)
-                return;
+                return false;
 
             const float epsilon = 0.000001f;
 
@@ -145,7 +149,11 @@ namespace Ball2D
             if (velAlongNormal < 0)
             {
                 ball.Velocity -= normal * ((1 + restitution) * velAlongNormal);
+
+                return true;
             }
+
+            return false;
         }
     }
 }

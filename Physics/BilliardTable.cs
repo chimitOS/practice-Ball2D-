@@ -22,23 +22,12 @@ namespace billiards_wpf_.Physics
 
         public BilliardTable()
         {
-            Pockets.Add(new CustomVector2(
-                Left - PocketOffset, Top - PocketOffset));
-
-            Pockets.Add(new CustomVector2(
-                CenterX, Top - PocketOffset));
-
-            Pockets.Add(new CustomVector2(
-                Right + PocketOffset, Top - PocketOffset));
-
-            Pockets.Add(new CustomVector2(
-                Left - PocketOffset, Bottom + PocketOffset));
-
-            Pockets.Add(new CustomVector2(
-                CenterX, Bottom + PocketOffset));
-
-            Pockets.Add(new CustomVector2(
-                Right + PocketOffset, Bottom + PocketOffset));
+            Pockets.Add(new CustomVector2(Left - PocketOffset, Top - PocketOffset));
+            Pockets.Add(new CustomVector2(CenterX, Top - PocketOffset));
+            Pockets.Add(new CustomVector2(Right + PocketOffset, Top - PocketOffset));
+            Pockets.Add(new CustomVector2(Left - PocketOffset, Bottom + PocketOffset));
+            Pockets.Add(new CustomVector2(CenterX, Bottom + PocketOffset));
+            Pockets.Add(new CustomVector2(Right + PocketOffset, Bottom + PocketOffset));
         }
 
         /// <summary>
